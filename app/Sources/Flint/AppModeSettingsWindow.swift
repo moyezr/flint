@@ -6,16 +6,8 @@ final class AppModeSettingsWindowController {
     private let window: NSWindow
     private let model: AppModeSettingsModel
 
-    init(
-        settingsStore: AppSettingsStore = AppSettingsStore(),
-        ruleStore: AppModeRuleStore = AppModeRuleStore(),
-        onSettingsChanged: @escaping (AppSettings) -> Void = { _ in }
-    ) {
-        model = AppModeSettingsModel(
-            settingsStore: settingsStore,
-            ruleStore: ruleStore,
-            onSettingsChanged: onSettingsChanged
-        )
+    init(model: AppModeSettingsModel) {
+        self.model = model
         window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 680, height: 560),
             styleMask: [.titled, .closable, .miniaturizable],
@@ -57,7 +49,6 @@ final class AppModeSettingsModel: ObservableObject {
         self.ruleStore = ruleStore
         self.onSettingsChanged = onSettingsChanged
         settings = settingsStore.load()
-        refresh()
     }
 
     func refresh() {

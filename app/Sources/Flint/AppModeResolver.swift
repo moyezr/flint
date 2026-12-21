@@ -23,18 +23,16 @@ struct AppModeResolver {
             return context.manualMode
         }
 
-        return rules
+        return rules.lazy
             .filter { rule in
                 guard rule.enabled else { return false }
                 return rule.appBundleID == activeAppBundleID
             }
-            .sorted { lhs, rhs in
+            .min { lhs, rhs in
                 if lhs.createdAt == rhs.createdAt {
                     return lhs.id < rhs.id
                 }
                 return lhs.createdAt < rhs.createdAt
-            }
-            .first?
-            .mode ?? context.manualMode
+            }?.mode ?? context.manualMode
     }
 }
