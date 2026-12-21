@@ -55,3 +55,19 @@ A separate recorder verification at `f67fd4e` matched 10/10 with a warm median o
 ### 2026-12-21 · Skip digital silence
 
 At `9e659d3` the app decodes the audio once and skips inference if all samples are zero. Three fresh Accurate processes on the same M4 with AC power and Low Power Mode off produced warm medians of 823.6, 817.6 and 817.5 ms. The synthetic sentence matched 30/30. The earlier `bdca656` median was 837.9 ms. These runs were separated in time, so the difference is insufficient evidence of a speech speedup. The benefit is avoiding inference and invented output for digital silence. Quiet rooms with background noise still need microphone testing.
+
+### 2026-12-21 UTC · Experimental Parakeet through Flint
+
+At `debd9fb`, each engine ran in three fresh release test processes on the same Apple M4 with macOS 27.0.1, AC power and Low Power Mode off. Each tier occupied each position in the order once. All used isolated copies of the installed files, the same 4.468-second synthetic AAC sentence and Flint’s real model selection, audio decoding and transcription path. Each process performed one first and nine warm transcriptions.
+
+| Model | Median first after preparation | Median of warm medians | Warm median range | Slowest warm sample | Matches |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| WhisperKit Accurate | 941.4 ms | 844.3 ms | 840.4–866.2 ms | 887.7 ms | 30/30 |
+| WhisperKit Balanced | 162.3 ms | 87.6 ms | 86.0–90.6 ms | 93.7 ms | 30/30 |
+| Parakeet TDT v3 INT8 v2 | 121.9 ms | 50.6 ms | 49.9–58.0 ms | 104.9 ms | 30/30 |
+
+Parakeet saved about 794 ms versus Accurate and 37 ms versus Balanced at the warm median. Its slowest warm sample was 11 ms slower than Balanced’s. A separate switch test verified the same reference words after Parakeet → Accurate → Parakeet without restarting.
+
+Preparation was excluded from the table. Parakeet took 13.26 seconds to prepare during the separate switch check, then 0.40–0.59 seconds during the recorded comparison. Core ML compilation state differed across engines, so these are not comparable first-install times.
+
+This result supports keeping Parakeet available for testing. Repeating one sentence cannot establish accuracy on human speech. Measure microphone and editor latency, energy, memory and long-form quality separately before considering a default change.
