@@ -4,6 +4,8 @@ import Link from "next/link";
 import { spaceGrotesk } from "@/lib/fonts";
 
 const appComponents = [
+  { name: "FluidAudio", license: "Apache License 2.0", href: "https://github.com/FluidInference/FluidAudio" },
+  { name: "fastcluster (via FluidAudio)", license: "BSD 2-Clause", href: "https://github.com/FluidInference/FluidAudio/blob/v0.18.8/ThirdPartyLicenses/fastcluster-LICENSE.md" },
   { name: "Argmax OSS / WhisperKit", license: "MIT", href: "https://github.com/argmaxinc/argmax-oss-swift" },
   { name: "swift-transformers portions incorporated by Argmax OSS", license: "Apache License 2.0", href: "https://github.com/huggingface/swift-transformers" },
   { name: "Swift Argument Parser", license: "Apache License 2.0 with Runtime Library Exception", href: "https://github.com/apple/swift-argument-parser" },
@@ -45,7 +47,7 @@ export default function ThirdPartyNoticesPage() {
         <h1 className={`${spaceGrotesk.className} text-[64px] leading-[0.95] font-semibold max-[520px]:text-[44px]`}>
           Third-party notices.
         </h1>
-        <p className="mt-7 text-lg leading-[1.65] text-muted">Last updated: July 22, 2026.</p>
+        <p className="mt-7 text-lg leading-[1.65] text-muted">Last updated: December 21, 2026.</p>
 
         <section className="mt-16 border-t border-line pt-9">
           <h2 className={`${spaceGrotesk.className} text-3xl font-semibold`}>Flint macOS application</h2>
@@ -59,6 +61,13 @@ export default function ThirdPartyNoticesPage() {
               </li>
             ))}
           </ul>
+          <p className="mt-4 leading-[1.7] text-muted">
+            The optional experimental model is{" "}
+            <a className="border-b border-current text-ink" href="https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3">NVIDIA Parakeet TDT 0.6B v3</a>,{" "}
+            <a className="border-b border-current text-ink" href="https://huggingface.co/FluidInference/parakeet-tdt-0.6b-v3-coreml">converted to Core ML and quantized by Fluid Inference</a>{" "}
+            under <a className="border-b border-current text-ink" href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>.
+            Flint downloads these weights separately and uses them unchanged.
+          </p>
         </section>
 
         <section className="mt-14 border-t border-line pt-9">
