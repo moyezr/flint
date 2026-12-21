@@ -5,9 +5,13 @@ Prepare a model in Flint on an Apple Silicon Mac with Xcode installed. Quit othe
 ```sh
 Scripts/benchmark-transcription.sh             # Accurate
 Scripts/benchmark-transcription.sh balanced    # or fast, if already prepared
+Scripts/benchmark-transcription.sh parakeet    # experimental, Apple Silicon only
+FLINT_VERIFY_SWITCH=1 Scripts/benchmark-transcription.sh parakeet
 ```
 
-The script generates one sentence with the local Samantha voice at 180 words per minute, converts it to 44.1 kHz AAC, and deletes the temporary audio on exit. It runs only the release benchmark test, with isolated settings and the selected tier's existing model and tokenizer files in Flint's default cache. A missing model or tokenizer fails the run. WhisperKit can try to fetch a replacement for a corrupt tokenizer, so disconnect from the network for strictly offline comparisons.
+With both Accurate and Parakeet installed, `FLINT_VERIFY_SWITCH=1` adds a Parakeet → Accurate → Parakeet round trip after the timed trials. It checks the reference words after each switch in the same process. It uses isolated settings. To test a separate copy of the model cache, set `FLINT_BENCHMARK_MODELS` to its absolute root (the parent of `models/` and `parakeet-tdt-0.6b-v3/`).
+
+The script generates one sentence with the local Samantha voice at 180 words per minute, converts it to 44.1 kHz AAC, and deletes the temporary audio on exit. It runs only the release benchmark test, with isolated settings and the selected tier's existing files in the chosen cache. Parakeet uses its local vocabulary and compiled model bundles. A missing model or tokenizer fails the run. WhisperKit can try to fetch a replacement for a corrupt tokenizer, so disconnect from the network for strictly offline comparisons.
 
 Compare the lines starting with `Flint benchmark` across commits on the same Mac and macOS version.
 
