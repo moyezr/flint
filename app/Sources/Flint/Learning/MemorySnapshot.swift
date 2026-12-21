@@ -138,6 +138,7 @@ struct MemorySnapshot: Equatable, Sendable {
         requestedLanguage: String,
         applicationBundleID: String?
     ) -> [VocabularyTokenMatch] {
+        guard !tokenRoot.children.isEmpty else { return [] }
         let tokens = Self.textTokens(text)
         guard !tokens.isEmpty else { return [] }
         let nsText = text as NSString

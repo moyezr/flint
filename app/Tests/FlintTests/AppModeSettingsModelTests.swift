@@ -70,6 +70,23 @@ final class AppModeSettingsModelTests: XCTestCase {
         XCTAssertTrue(model.rules.isEmpty)
     }
 
+    func testRuleSnapshotSurvivesDatabaseRemovalUntilPrivacyRefresh() throws {
+        let store = AppModeRuleStore(databaseURL: databaseURL)
+        try store.create(NewAppModeRule(appBundleID: "com.apple.mail", mode: .email))
+        let model = makeModel()
+        let context = AppModeResolutionContext(
+            appAwareModesEnabled: true, manualMode: .clean, activeAppBundleID: "com.apple.mail"
+        )
+        let resolver = AppModeResolver()
+        model.refresh()
+        try store.deleteDatabaseFiles()
+
+        XCTAssertEqual(resolver.resolve(context: context, rules: model.rules), .email)
+        model.refresh()
+        XCTAssertEqual(resolver.resolve(context: context, rules: model.rules), .clean)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: databaseURL.path))
+    }
+
     func testInvalidRuleLeavesRulesUnchangedAndSurfacesError() {
         let model = makeModel()
         model.newBundleID = "  "

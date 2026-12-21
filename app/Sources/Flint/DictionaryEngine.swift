@@ -45,7 +45,9 @@ struct DictionaryEngine {
         self.userDefaults = userDefaults
     }
 
-    var defaultReplacements: [DictionaryReplacement] {
+    var defaultReplacements: [DictionaryReplacement] { Self.builtIns }
+
+    private static let builtIns: [DictionaryReplacement] = {
         [
             defaultReplacement(id: "00000000-0000-0000-0000-000000000001", heardPhrase: "api", preferredReplacement: "API"),
             defaultReplacement(id: "00000000-0000-0000-0000-000000000002", heardPhrase: "a p i", preferredReplacement: "API"),
@@ -66,10 +68,16 @@ struct DictionaryEngine {
             defaultReplacement(id: "00000000-0000-0000-0000-000000000017", heardPhrase: "swift ui", preferredReplacement: "SwiftUI"),
             defaultReplacement(id: "00000000-0000-0000-0000-000000000018", heardPhrase: "sqlite", preferredReplacement: "SQLite")
         ]
+    }()
+
+    private static let compiledBuiltIns = sortedForApplication(builtIns).compactMap { replacement
+        -> (key: String, regex: NSRegularExpression, preferred: String)? in
+        guard let expression = regex(for: replacement) else { return nil }
+        return (VocabularyNormalizer.key(for: replacement.heardPhrase), expression, replacement.preferredReplacement)
     }
 
     func listReplacements() -> [DictionaryReplacement] {
-        sortedForApplication(listCustomReplacements() + defaultReplacements)
+        Self.sortedForApplication(listCustomReplacements() + defaultReplacements)
     }
 
     func listCustomReplacements() -> [DictionaryReplacement] {
@@ -146,9 +154,8 @@ struct DictionaryEngine {
             applicationBundleID: activeApp?.bundleIdentifier
         )
         var result = learnedResult.text
-        for replacement in sortedForApplication(defaultReplacements) where
-            !learnedResult.applicableHeardKeys.contains(VocabularyNormalizer.key(for: replacement.heardPhrase)) {
-            result = apply(replacement, to: result).text
+        for rule in Self.compiledBuiltIns where !learnedResult.applicableHeardKeys.contains(rule.key) {
+            result = apply(regularExpression: rule.regex, preferredReplacement: rule.preferred, to: result).text
         }
 
         return DictionaryApplicationResult(
@@ -158,7 +165,7 @@ struct DictionaryEngine {
     }
 
     private func apply(_ replacement: DictionaryReplacement, to text: String) -> (text: String, replacementCount: Int) {
-        guard let regex = regex(for: replacement) else {
+        guard let regex = Self.regex(for: replacement) else {
             return (text, 0)
         }
 
@@ -190,7 +197,7 @@ struct DictionaryEngine {
         return (updatedText, matches.count)
     }
 
-    private func regex(for replacement: DictionaryReplacement) -> NSRegularExpression? {
+    private static func regex(for replacement: DictionaryReplacement) -> NSRegularExpression? {
         let words = replacement.heardPhrase
             .trimmingCharacters(in: .whitespacesAndNewlines)
             .split(whereSeparator: { $0.isWhitespace })
@@ -212,7 +219,7 @@ struct DictionaryEngine {
         userDefaults.set(data, forKey: customReplacementsKey)
     }
 
-    private func sortedForApplication(_ replacements: [DictionaryReplacement]) -> [DictionaryReplacement] {
+    private static func sortedForApplication(_ replacements: [DictionaryReplacement]) -> [DictionaryReplacement] {
         replacements.sorted { lhs, rhs in
             let lhsIsDefault = lhs.category == "default"
             let rhsIsDefault = rhs.category == "default"
@@ -225,7 +232,7 @@ struct DictionaryEngine {
         }
     }
 
-    private func defaultReplacement(
+    private static func defaultReplacement(
         id: String,
         heardPhrase: String,
         preferredReplacement: String

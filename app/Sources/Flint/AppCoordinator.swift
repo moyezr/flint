@@ -36,7 +36,13 @@ final class AppCoordinator: NSObject, NSMenuDelegate {
     private let updateCheckStore = UpdateCheckStore()
     private let licenseAuthorization = LicenseAuthorizationController()
     private let historyStore = try? HistoryStore()
-    private let appModeRuleStore = AppModeRuleStore()
+    // Share the settings editor's rule snapshot so starting a recording never opens SQLite.
+    private lazy var appModeSettings = AppModeSettingsModel(
+        settingsStore: appSettingsStore,
+        onSettingsChanged: { [weak self] settings in
+            self?.appAwareModesEnabled = settings.appAwareModesEnabled
+        }
+    )
     private let appModeResolver = AppModeResolver()
     private let activeAppDetector = ActiveAppDetector()
 
@@ -81,6 +87,9 @@ final class AppCoordinator: NSObject, NSMenuDelegate {
     private var appAwareModesEnabled = false {
         didSet {
             appSettingsStore.saveAppAwareModesEnabled(appAwareModesEnabled)
+            if appAwareModesEnabled != oldValue {
+                appModeSettings.refresh()
+            }
             updateAppAwareModesUI()
             settingsWindow?.refresh()
         }
@@ -517,13 +526,7 @@ final class AppCoordinator: NSObject, NSMenuDelegate {
             return
         }
 
-        let controller = AppModeSettingsWindowController(
-            settingsStore: appSettingsStore,
-            ruleStore: appModeRuleStore,
-            onSettingsChanged: { [weak self] settings in
-                self?.appAwareModesEnabled = settings.appAwareModesEnabled
-            }
-        )
+        let controller = AppModeSettingsWindowController(model: appModeSettings)
         appModeSettingsWindow = controller
         controller.show()
     }
@@ -903,6 +906,7 @@ final class AppCoordinator: NSObject, NSMenuDelegate {
         shortcutSettings = settings.shortcutSettings
         insertionTargetBehavior = settings.insertionTargetBehavior
         appAwareModesEnabled = settings.appAwareModesEnabled
+        appModeSettings.refresh()
         memorySnapshot = .empty
         updateModelMenuUI()
         updatePermissionMenuItem()
@@ -1179,8 +1183,8 @@ final class AppCoordinator: NSObject, NSMenuDelegate {
 
             let appliedSettings = appSettingsStore.load()
             let appliedCleanupMode = effectiveMode ?? resolvedCleanupMode(for: activeApp, settings: appliedSettings)
-            let appliedModelName = modelManager.selectedConfigurationDescriptor().modelName
-            let transcript = try await transcriptionEngine.transcribe(audioFileURL: audioURL)
+            let appliedTier = modelManager.selectedTier()
+            let transcript = try await transcriptionEngine.transcribe(audioFileURL: audioURL, tier: appliedTier)
             guard activeProcessingID == processingID else { return }
             let dictionaryResult = dictionaryEngine.apply(
                 to: transcript,
@@ -1246,7 +1250,7 @@ final class AppCoordinator: NSObject, NSMenuDelegate {
                 durationMS: durationMS(startedAt: startedAt),
                 activeApp: activeApp,
                 mode: appliedCleanupMode,
-                modelName: appliedModelName,
+                modelName: appliedTier.modelName,
                 settings: appliedSettings
             )
             if !dictionaryResult.matchedMemoryCounts.isEmpty {
@@ -1344,24 +1348,15 @@ final class AppCoordinator: NSObject, NSMenuDelegate {
     }
 
     private func resolvedCleanupMode(for activeApp: ActiveAppInfo?, settings: AppSettings) -> CleanupMode {
-        guard settings.appAwareModesEnabled else {
-            return settings.cleanupMode
-        }
-
-        do {
-            let rules = try appModeRuleStore.list(includeDisabled: false)
-            return appModeResolver.resolve(
-                context: AppModeResolutionContext(
-                    appAwareModesEnabled: true,
-                    manualMode: settings.cleanupMode,
-                    activeAppBundleID: activeApp?.bundleIdentifier
-                ),
-                rules: rules
-            )
-        } catch {
-            NSLog("Flint app mode rule lookup failed: \(error.localizedDescription)")
-            return settings.cleanupMode
-        }
+        guard settings.appAwareModesEnabled else { return settings.cleanupMode }
+        return appModeResolver.resolve(
+            context: AppModeResolutionContext(
+                appAwareModesEnabled: true,
+                manualMode: settings.cleanupMode,
+                activeAppBundleID: activeApp?.bundleIdentifier
+            ),
+            rules: appModeSettings.rules
+        )
     }
 
     private func durationMS(startedAt: Date?) -> Int {

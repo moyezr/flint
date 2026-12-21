@@ -149,6 +149,16 @@ final class DictionaryEngineTests: XCTestCase {
         XCTAssertEqual(result.matchedMemoryCounts, [memory.id: 1])
     }
 
+    func testBuiltInsRespectOverridesAcrossConsecutiveDictations() {
+        let memory = makeMemory(heard: "api", preferred: "api")
+        let text = "API, graphqlapi and next   dot JS"
+        for snapshot in [MemorySnapshot.empty, MemorySnapshot(memories: [memory]), .empty] {
+            let result = engine.apply(to: text, snapshot: snapshot, activeApp: nil, language: "auto")
+            let expected = snapshot.memories.isEmpty ? "API" : "api"
+            XCTAssertEqual(result.text, "\(expected), graphqlapi and Next.js")
+        }
+    }
+
     func testEmptySnapshotPreservesBuiltInDictionary() {
         let result = engine.apply(
             to: "next dot js uses json",

@@ -40,7 +40,7 @@ struct TranscriptionEngine {
         }
     }
 
-    func transcribe(audioFileURL: URL) async throws -> String {
+    func transcribe(audioFileURL: URL, tier: ModelTier? = nil) async throws -> String {
         guard FileManager.default.fileExists(atPath: audioFileURL.path) else {
             throw TranscriptionError.audioFileMissing(audioFileURL)
         }
@@ -50,19 +50,9 @@ struct TranscriptionEngine {
             throw TranscriptionError.audioFileEmpty(audioFileURL)
         }
 
-        let descriptor = modelManager.selectedConfigurationDescriptor()
-        let pipeline = try await TranscriptionPipeline.shared.whisperKit(for: descriptor)
-        let results = try await pipeline.transcribe(audioPath: audioFileURL.path)
-        let transcript = results
-            .map(\.text)
-            .joined(separator: " ")
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-
-        guard !transcript.isEmpty else {
-            throw TranscriptionError.emptyTranscript
-        }
-
-        return transcript
+        let descriptor = modelManager.configurationDescriptor(for: tier ?? modelManager.selectedTier())
+        let pipeline = try await TranscriptionPipeline.shared.model(for: descriptor)
+        return try await pipeline.transcribe(path: audioFileURL.path)
     }
 
     func prepareSelectedModel() async throws {
@@ -71,7 +61,7 @@ struct TranscriptionEngine {
 
     func prepareModel(for tier: ModelTier) async throws {
         let descriptor = modelManager.configurationDescriptor(for: tier)
-        _ = try await TranscriptionPipeline.shared.whisperKit(for: descriptor)
+        _ = try await TranscriptionPipeline.shared.model(for: descriptor)
     }
 
     static func whisperKitConfigDescriptor(for descriptor: ModelConfigurationDescriptor) -> WhisperKitConfigDescriptor {
@@ -97,23 +87,70 @@ struct WhisperKitConfigDescriptor: Equatable {
     let modelFolder: String?
 }
 
-private actor TranscriptionPipeline {
-    static let shared = TranscriptionPipeline()
+// Keep the non-Sendable WhisperKit instance inside its model actor.
+actor TranscriptionModel {
+    private let whisperKit: WhisperKit
 
-    private var cachedWhisperKits: [ModelConfigurationDescriptor: WhisperKit] = [:]
-    func whisperKit(for descriptor: ModelConfigurationDescriptor) async throws -> WhisperKit {
-        if let cachedWhisperKit = cachedWhisperKits[descriptor] {
-            return cachedWhisperKit
+    init(config: WhisperKitConfig) async throws {
+        whisperKit = try await WhisperKit(config)
+    }
+
+    func transcribe(path: String) async throws -> String {
+        let results = try await whisperKit.transcribe(audioPath: path)
+        let transcript = results
+            .map(\.text)
+            .joined(separator: " ")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+
+        guard !transcript.isEmpty else {
+            throw TranscriptionEngine.TranscriptionError.emptyTranscript
         }
 
-        let configDescriptor = TranscriptionEngine.whisperKitConfigDescriptor(for: descriptor)
-        let config = WhisperKitConfig(
-            model: configDescriptor.model,
-            downloadBase: configDescriptor.downloadBase,
-            modelFolder: configDescriptor.modelFolder
-        )
-        let whisperKit = try await WhisperKit(config)
-        cachedWhisperKits[descriptor] = whisperKit
-        return whisperKit
+        return transcript
+    }
+}
+
+actor TranscriptionPipeline {
+    static let shared = TranscriptionPipeline()
+
+    // A completed task retains its result. Replacing this single slot releases the
+    // previous model as soon as any ongoing transcription finishes with it.
+    private var current: (descriptor: ModelConfigurationDescriptor, task: Task<TranscriptionModel, Error>)?
+    private let load: @Sendable (ModelConfigurationDescriptor) async throws -> TranscriptionModel
+
+    init(load: @escaping @Sendable (ModelConfigurationDescriptor) async throws -> TranscriptionModel = { descriptor in
+        let config = TranscriptionEngine.whisperKitConfigDescriptor(for: descriptor)
+        return try await TranscriptionModel(config: WhisperKitConfig(
+            model: config.model,
+            downloadBase: config.downloadBase,
+            modelFolder: config.modelFolder
+        ))
+    }) {
+        self.load = load
+    }
+
+    func model(for descriptor: ModelConfigurationDescriptor) async throws -> TranscriptionModel {
+        try Task.checkCancellation()
+        if let current, current.descriptor == descriptor, !current.task.isCancelled {
+            let model = try await current.task.value
+            try Task.checkCancellation()
+            return model
+        }
+
+        let task = Task { [load] in try await load(descriptor) }
+        current = (descriptor, task)
+        do {
+            let model = try await withTaskCancellationHandler {
+                try await task.value
+            } onCancel: {
+                // A timed-out preparation must be replaceable even if Core ML is still loading.
+                task.cancel()
+            }
+            try Task.checkCancellation()
+            return model
+        } catch {
+            if current?.task == task { current = nil }
+            throw error
+        }
     }
 }
