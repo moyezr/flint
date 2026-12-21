@@ -45,3 +45,5 @@ Apple M4, macOS 27.0.1, AC power, Low Power Mode off, Accurate, 4.468 seconds of
 | Normalized matches | 30/30 | 30/30 |
 
 The dictionary saved about 6.5 ms on the short input and 7.7 ms on the longer one. Preparation and transcription varied across runs with no clear improvement. Repeating a single sentence provides a consistency check only. Peak memory after tier changes, energy, physical shortcut response and release-to-insertion latency remain unmeasured.
+
+A separate recorder verification at `f67fd4e` matched 10/10 with a warm median of 834.9 ms. It uses the same runtime and is excluded from the three-run comparison.
