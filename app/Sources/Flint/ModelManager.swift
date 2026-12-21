@@ -1,10 +1,16 @@
 import Foundation
+import FluidAudio
 import WhisperKit
 
 enum ModelTier: String, CaseIterable, Equatable {
     case fast
     case balanced
     case accurate
+    case parakeet
+
+    static var selectable: [ModelTier] {
+        ModelRecommendation.current.isAppleSilicon ? allCases : [.fast, .balanced, .accurate]
+    }
 
     var displayName: String {
         switch self {
@@ -14,6 +20,8 @@ enum ModelTier: String, CaseIterable, Equatable {
             return "Balanced"
         case .accurate:
             return "Accurate"
+        case .parakeet:
+            return "Parakeet (Experimental)"
         }
     }
 
@@ -25,6 +33,8 @@ enum ModelTier: String, CaseIterable, Equatable {
             return "base"
         case .accurate:
             return "large-v3-v20240930_626MB"
+        case .parakeet:
+            return "parakeet-tdt-0.6b-v3"
         }
     }
 
@@ -36,6 +46,8 @@ enum ModelTier: String, CaseIterable, Equatable {
             return "Medium"
         case .accurate:
             return "~626 MB"
+        case .parakeet:
+            return "~613 MiB"
         }
     }
 
@@ -47,6 +59,8 @@ enum ModelTier: String, CaseIterable, Equatable {
             return "Recommended for most Macs"
         case .accurate:
             return "Recommended for precise outputs on Apple Silicon"
+        case .parakeet:
+            return "Local transcription on Apple Silicon"
         }
     }
 }
@@ -147,12 +161,34 @@ struct ModelManager {
             .appendingPathComponent("Models", isDirectory: true)
     }
 
+    // FluidAudio reads this registry during download. Set the revision once, before its first use.
+    private static let pinParakeetRevision: Void = {
+        ModelRegistry.revisionOverrides["FluidInference/parakeet-tdt-0.6b-v3-coreml"] =
+            "7dd20fe6b1797d35f5e3307e8b1732d9a178edfe"
+    }()
+
     static func productionDownloader(
         variant: String,
         downloadBase: URL?,
         progressCallback: ProgressCallback?
     ) async throws -> URL {
-        try await WhisperKit.download(
+        if variant == ModelTier.parakeet.modelName {
+            guard let downloadBase else { throw CocoaError(.fileNoSuchFile) }
+            let destination = downloadBase.appendingPathComponent(variant, isDirectory: true)
+            guard (try? FileManager.default.destinationOfSymbolicLink(atPath: destination.path)) == nil else {
+                throw ModelManagerError.downloadedPathOutsideCacheRoot(destination)
+            }
+            _ = pinParakeetRevision
+            return try await AsrModels.download(
+                to: destination, version: .v3, encoderPrecision: .int8V2
+            ) { update in
+                guard let progressCallback else { return }
+                let progress = Progress(totalUnitCount: 1000)
+                progress.completedUnitCount = Int64(update.fractionCompleted * 1000)
+                progressCallback(progress)
+            }
+        }
+        return try await WhisperKit.download(
             variant: variant,
             downloadBase: downloadBase,
             progressCallback: progressCallback
@@ -168,7 +204,7 @@ struct ModelManager {
     }
 
     func metadata() -> [ModelMetadata] {
-        ModelTier.allCases.map(metadata(for:))
+        ModelTier.selectable.map(metadata(for:))
     }
 
     func metadata(for tier: ModelTier) -> ModelMetadata {
@@ -218,6 +254,13 @@ struct ModelManager {
         guard let fingerprint = payloadFingerprint(for: folder) else {
             try? fileManager.removeItem(at: folder)
             throw ModelManagerError.downloadedModelIsEmpty(folder)
+        }
+        // Inspect the compiled bundles once on installation, never parse them on shortcut press.
+        if tier == .parakeet {
+            guard folder.lastPathComponent == tier.modelName,
+                  AsrModels.modelsExist(at: folder, version: .v3, encoderPrecision: .int8V2) else {
+                throw CocoaError(.fileReadCorruptFile)
+            }
         }
         saveInstalledFolder(folder, fingerprint: fingerprint, for: tier)
         return metadata(for: tier)
@@ -366,8 +409,8 @@ struct ModelManager {
     }
 
     private func isInsideModelCacheRoot(_ url: URL) -> Bool {
-        let rootPath = modelCacheRoot.standardizedFileURL.path
-        let candidatePath = url.standardizedFileURL.path
-        return candidatePath == rootPath || candidatePath.hasPrefix(rootPath + "/")
+        let rootPath = modelCacheRoot.standardizedFileURL.resolvingSymlinksInPath().path
+        let candidatePath = url.standardizedFileURL.resolvingSymlinksInPath().path
+        return candidatePath.hasPrefix(rootPath + "/")
     }
 }

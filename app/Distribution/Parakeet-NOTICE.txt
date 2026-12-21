@@ -1,0 +1,12 @@
+Parakeet TDT 0.6B v3 (experimental, separate model download)
+
+Original model by NVIDIA
+https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3
+
+Core ML conversion and INT8 quantization by Fluid Inference
+https://huggingface.co/FluidInference/parakeet-tdt-0.6b-v3-coreml
+
+Creative Commons Attribution 4.0 International
+https://creativecommons.org/licenses/by/4.0/
+
+Flint uses the converted weights without further modification.

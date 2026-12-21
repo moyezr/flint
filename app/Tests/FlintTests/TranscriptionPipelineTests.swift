@@ -12,6 +12,41 @@ final class TranscriptionPipelineTests: XCTestCase {
         )
     }
 
+    func testParakeetRequiresAnInstalledModel() async throws {
+        let pipeline = TranscriptionPipeline()
+        do {
+            _ = try await pipeline.model(for: descriptor(.parakeet))
+            XCTFail("Missing Parakeet models should fail locally")
+        } catch CocoaError.fileNoSuchFile {}
+    }
+
+    func testParakeetRejectsIncompleteFolderWithoutRepairingIt() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let folder = root.appendingPathComponent(ModelTier.parakeet.modelName)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let model = ModelConfigurationDescriptor(
+            tier: .parakeet, modelName: ModelTier.parakeet.modelName,
+            downloadBase: root, modelFolder: folder
+        )
+        do {
+            _ = try await TranscriptionPipeline().model(for: model)
+            XCTFail("An empty Parakeet folder cannot be prepared")
+        } catch CocoaError.fileReadCorruptFile {
+            XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: folder.path), [])
+        }
+    }
+
+    func testParakeetPadsOnlyShortClipsWithTrailingSilence() {
+        let short: [Float] = [0.25, -0.5]
+        let padded = TranscriptionModel.parakeetInput(short)
+        XCTAssertEqual(padded.count, 4_800)
+        XCTAssertEqual(Array(padded.prefix(2)), short)
+        XCTAssertTrue(padded.dropFirst(2).allSatisfy { $0 == 0 })
+        let longer = padded + short
+        XCTAssertEqual(TranscriptionModel.parakeetInput(longer), longer)
+    }
+
     func testSameModelReusedUntilTierChanges() async throws {
         let pipeline = TranscriptionPipeline { _ in
             try await TranscriptionModel(config: WhisperKitConfig(load: false, download: false))
@@ -19,7 +54,7 @@ final class TranscriptionPipelineTests: XCTestCase {
         let first = try await pipeline.model(for: descriptor(.fast))
         let repeated = try await pipeline.model(for: descriptor(.fast))
         XCTAssertTrue(first === repeated)
-        _ = try await pipeline.model(for: descriptor(.balanced))
+        _ = try await pipeline.model(for: descriptor(.parakeet))
         let reloaded = try await pipeline.model(for: descriptor(.fast))
         XCTAssertFalse(first === reloaded)
     }

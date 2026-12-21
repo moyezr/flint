@@ -330,7 +330,7 @@ struct OnboardingView: View {
                             flow.selectModelTier(tier)
                         }
                     )) {
-                        ForEach(ModelTier.allCases, id: \.rawValue) { tier in
+                        ForEach(ModelTier.selectable, id: \.rawValue) { tier in
                             let metadata = modelManager.metadata(for: tier)
                             Text("\(metadata.displayName) - \(metadata.sizeLabel) - \(metadata.hardwareLabel)").tag(tier)
                         }
@@ -347,7 +347,7 @@ struct OnboardingView: View {
                                 .font(FlintTypography.mono(size: 11, weight: .medium))
                                 .foregroundStyle(FlintBrand.muted)
                         }
-                        Text("Recommended for precise outputs on this Apple Silicon Mac.")
+                        Text(metadata.hardwareLabel)
                             .font(FlintTypography.body(size: 13))
                             .foregroundStyle(FlintBrand.muted)
                     }
