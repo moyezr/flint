@@ -17,3 +17,31 @@ Compare the lines starting with `Flint benchmark` across commits on the same Mac
 - `matches` counts outputs matching the reference word for word, ignoring case and punctuation. Mismatches are reported for comparison and do not fail the test. Repeating one synthetic sentence checks consistency. Assess recognition quality separately with representative speech.
 
 Record the commit, Mac chip, OS version, model, power mode, audio duration, preparation time, first transcription, warm median and maximum, and match count. Repeat several times before interpreting small differences.
+
+## Performance history
+
+The [append-only CSV](benchmark-history.csv) stores one row per release run. From `app/`, run the following on a committed checkpoint to add three samples.
+
+```sh
+for run in 1 2 3; do Scripts/record-benchmark.sh accurate || break; done
+```
+
+The recorder checks the native source and benchmark for uncommitted changes and appends only after a successful test with complete measurements. Review and commit the new rows with an interpretation here. Fields ending in `_s` use seconds. `first_s` is run 0, followed by the nine warm samples. `low_power` is 0 for off and 1 for on. The first two exploratory rows have unknown power settings and are excluded from the comparison below.
+
+Use the same chip, OS, power settings, model, audio and workload across revisions. Compare the median of the three run medians and check their ranges and match counts. Keep cold compilation separate. If timings overlap, repeat with alternating revisions before claiming an improvement. Record regressions and inconclusive results too. Keep personal speech and transcripts out of this file.
+
+### 2026-12-21 · Dictionary and model cache
+
+Apple M4, macOS 27.0.1, AC power, Low Power Mode off, Accurate, 4.468 seconds of synthetic audio. The local release app at `bdca656` was idle during both groups. We ran the updated code three times, then the baseline three times in fresh test processes. Each group contained 30 transcriptions. The table shows medians across the three runs.
+
+| Measurement | Baseline dc42f7a | Updated bdca656 |
+| --- | ---: | ---: |
+| Dictionary, 1 sentence | 6.538 ms | 0.027 ms |
+| Dictionary, 100 sentences | 8.970 ms | 1.265 ms |
+| Preparation with compiled assets | 1,357 ms | 1,269 ms |
+| First transcription | 967 ms | 977 ms |
+| Warm transcription | 837.4 ms | 837.9 ms |
+| Range of warm medians | 837.1–839.4 ms | 831.0–854.2 ms |
+| Normalized matches | 30/30 | 30/30 |
+
+The dictionary saved about 6.5 ms on the short input and 7.7 ms on the longer one. Preparation and transcription varied across runs with no clear improvement. Repeating a single sentence provides a consistency check only. Peak memory after tier changes, energy, physical shortcut response and release-to-insertion latency remain unmeasured.

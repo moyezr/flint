@@ -258,6 +258,8 @@ swift test
 MACOSX_DEPLOYMENT_TARGET=14.0 swift build -c release
 ```
 
+For dictation performance changes, follow `app/TRANSCRIPTION_BENCHMARK.md`. Compare committed release builds under matching conditions, append runs with `app/Scripts/record-benchmark.sh`, and keep the CSV and a short interpretation in Git. Include unchanged or slower results. Distinguish isolated engine timings from end-to-end dictation.
+
 Before checkpointing landing work:
 
 ```sh
