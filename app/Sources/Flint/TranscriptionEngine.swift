@@ -15,6 +15,7 @@ struct TranscriptionEngine {
     enum TranscriptionError: LocalizedError {
         case audioFileMissing(URL)
         case audioFileEmpty(URL)
+        case digitalSilence
         case emptyTranscript
 
         var errorDescription: String? {
@@ -23,6 +24,8 @@ struct TranscriptionEngine {
                 return "Audio file does not exist: \(url.path)"
             case .audioFileEmpty(let url):
                 return "Audio file is empty: \(url.path)"
+            case .digitalSilence:
+                return "All decoded audio samples were zero."
             case .emptyTranscript:
                 return "WhisperKit returned an empty transcript."
             }
@@ -33,7 +36,7 @@ struct TranscriptionEngine {
         switch error {
         case TranscriptionError.audioFileMissing, TranscriptionError.audioFileEmpty:
             return noUsableAudioMessage
-        case TranscriptionError.emptyTranscript:
+        case TranscriptionError.digitalSilence, TranscriptionError.emptyTranscript:
             return noSpeechDetectedMessage
         default:
             return localTranscriptionFailedMessage
@@ -41,6 +44,13 @@ struct TranscriptionEngine {
     }
 
     func transcribe(audioFileURL: URL, tier: ModelTier? = nil) async throws -> String {
+        let samples = try Self.loadSamples(from: audioFileURL)
+        let descriptor = modelManager.configurationDescriptor(for: tier ?? modelManager.selectedTier())
+        let pipeline = try await TranscriptionPipeline.shared.model(for: descriptor)
+        return try await pipeline.transcribe(samples: samples)
+    }
+
+    static func loadSamples(from audioFileURL: URL) throws -> [Float] {
         guard FileManager.default.fileExists(atPath: audioFileURL.path) else {
             throw TranscriptionError.audioFileMissing(audioFileURL)
         }
@@ -50,9 +60,15 @@ struct TranscriptionEngine {
             throw TranscriptionError.audioFileEmpty(audioFileURL)
         }
 
-        let descriptor = modelManager.configurationDescriptor(for: tier ?? modelManager.selectedTier())
-        let pipeline = try await TranscriptionPipeline.shared.model(for: descriptor)
-        return try await pipeline.transcribe(path: audioFileURL.path)
+        let samples = try AudioProcessor.loadAudioAsFloatArray(fromPath: audioFileURL.path)
+        guard !samples.isEmpty else { throw TranscriptionError.audioFileEmpty(audioFileURL) }
+        guard hasSignal(samples) else { throw TranscriptionError.digitalSilence }
+        return samples
+    }
+
+    // Whisper can invent words on digital silence. Preserve even a single quiet or late sample.
+    static func hasSignal(_ samples: [Float]) -> Bool {
+        samples.contains { $0 != 0 }
     }
 
     func prepareSelectedModel() async throws {
@@ -95,8 +111,8 @@ actor TranscriptionModel {
         whisperKit = try await WhisperKit(config)
     }
 
-    func transcribe(path: String) async throws -> String {
-        let results = try await whisperKit.transcribe(audioPath: path)
+    func transcribe(samples: [Float]) async throws -> String {
+        let results = try await whisperKit.transcribe(audioArray: samples)
         let transcript = results
             .map(\.text)
             .joined(separator: " ")
