@@ -456,52 +456,31 @@ struct TextInsertionEngine {
 
 private enum TerminalPaste {
     static func focusedView(in application: AXUIElement) -> AXUIElement? {
-        guard let view = attribute(application, kAXFocusedUIElementAttribute),
-              CFGetTypeID(view) == AXUIElementGetTypeID() else { return nil }
+        var result: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(application, kAXFocusedUIElementAttribute as CFString, &result) == .success,
+              let view = result, CFGetTypeID(view) == AXUIElementGetTypeID() else { return nil }
         return (view as! AXUIElement)
     }
 
     static func perform(_ text: String, target: TextInsertionTarget) -> Bool {
         guard let pid = target.processIdentifier else { return false }
         let application = AXUIElementCreateApplication(pid)
-        guard let item = pasteMenuItem(in: application) else { return false }
-        return ClipboardManager().pasteWithPreservedClipboard(text, pasteboard: .general, restoreDelay: 0.75) {
+        let clipboard = ClipboardManager()
+        return clipboard.pasteWithPreservedClipboard(text, pasteboard: .general, restoreDelay: 0.75) {
             guard NSWorkspace.shared.frontmostApplication?.processIdentifier == pid,
                   let view = focusedView(in: application), CFEqual(view, target.element) else { return false }
-            return AXUIElementPerformAction(item, kAXPressAction as CFString) == .success
+            // Terminal can acknowledge AXPress on Paste without delivering text to the CLI.
+            // Send one Cmd+V directly to the validated process. Never retry on a delayed echo.
+            return clipboard.sendPasteShortcut(to: pid)
         }
-    }
-
-    // Use Terminal's native Paste action. Match plain Cmd+V independent of menu language,
-    // excluding Paste Selection and Paste Escaped Text, which use additional modifiers.
-    private static func pasteMenuItem(in application: AXUIElement) -> AXUIElement? {
-        guard let bar = attribute(application, kAXMenuBarAttribute) else { return nil }
-        for entry in children(bar as! AXUIElement) {
-            guard let menu = children(entry).first else { continue }
-            for item in children(menu) {
-                if (attribute(item, kAXMenuItemCmdCharAttribute) as? String)?.uppercased() == "V",
-                   attribute(item, kAXMenuItemCmdModifiersAttribute) as? Int == 0 {
-                    return item
-                }
-            }
-        }
-        return nil
-    }
-
-    private static func children(_ element: AXUIElement) -> [AXUIElement] {
-        attribute(element, kAXChildrenAttribute) as? [AXUIElement] ?? []
-    }
-
-    private static func attribute(_ element: AXUIElement, _ key: String) -> CFTypeRef? {
-        var value: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(element, key as CFString, &value) == .success else { return nil }
-        return value
     }
 }
 
 struct ClipboardManager {
     func pasteWithPreservedClipboard(_ text: String) -> Bool {
-        pasteWithPreservedClipboard(text, pasteboard: .general, restoreDelay: 0.75, submit: sendPasteShortcut)
+        pasteWithPreservedClipboard(text, pasteboard: .general, restoreDelay: 0.75) {
+            sendPasteShortcut()
+        }
     }
 
     func pasteWithPreservedClipboard(
@@ -570,7 +549,7 @@ struct ClipboardManager {
         return true
     }
 
-    private func sendPasteShortcut() -> Bool {
+    fileprivate func sendPasteShortcut(to pid: pid_t? = nil) -> Bool {
         guard let source = CGEventSource(stateID: .combinedSessionState),
               let keyDown = CGEvent(keyboardEventSource: source, virtualKey: 9, keyDown: true),
               let keyUp = CGEvent(keyboardEventSource: source, virtualKey: 9, keyDown: false) else {
@@ -579,8 +558,13 @@ struct ClipboardManager {
 
         keyDown.flags = .maskCommand
         keyUp.flags = .maskCommand
-        keyDown.post(tap: .cghidEventTap)
-        keyUp.post(tap: .cghidEventTap)
+        if let pid {
+            keyDown.postToPid(pid)
+            keyUp.postToPid(pid)
+        } else {
+            keyDown.post(tap: .cghidEventTap)
+            keyUp.post(tap: .cghidEventTap)
+        }
         return true
     }
 }
