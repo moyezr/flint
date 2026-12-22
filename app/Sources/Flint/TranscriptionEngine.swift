@@ -1,3 +1,4 @@
+import FluidAudio
 import Foundation
 import WhisperKit
 
@@ -27,7 +28,7 @@ struct TranscriptionEngine {
             case .digitalSilence:
                 return "All decoded audio samples were zero."
             case .emptyTranscript:
-                return "WhisperKit returned an empty transcript."
+                return "The local model returned an empty transcript."
             }
         }
     }
@@ -103,21 +104,51 @@ struct WhisperKitConfigDescriptor: Equatable {
     let modelFolder: String?
 }
 
-// Keep the non-Sendable WhisperKit instance inside its model actor.
 actor TranscriptionModel {
-    private let whisperKit: WhisperKit
+    private enum Backend {
+        case whisper(WhisperKit)
+        case parakeet(AsrManager)
+    }
+
+    private let backend: Backend
 
     init(config: WhisperKitConfig) async throws {
-        whisperKit = try await WhisperKit(config)
+        backend = .whisper(try await WhisperKit(config))
+    }
+
+    init(parakeetFolder: URL) async throws {
+        // Validate partial bundles once at load time, before Core ML opens their weights.
+        guard parakeetFolder.lastPathComponent == ModelTier.parakeet.modelName,
+              AsrModels.modelsExist(at: parakeetFolder, version: .v3, encoderPrecision: .int8V2) else {
+            throw CocoaError(.fileReadCorruptFile)
+        }
+        // loadLocal never resolves a repository or attempts to repair missing files online.
+        let models = try AsrModels.loadLocal(from: parakeetFolder, version: .v3, encoderPrecision: .int8V2)
+        try Task.checkCancellation()
+        let manager = AsrManager()
+        try await manager.loadModels(models)
+        backend = .parakeet(manager)
+    }
+
+    // Preserve short words by padding only clips below FluidAudio's input minimum.
+    static func parakeetInput(_ samples: [Float]) -> [Float] {
+        let minimum = ASRConstants.minimumRequiredSamples(forSampleRate: ASRConstants.sampleRate)
+        guard samples.count < minimum else { return samples }
+        return samples + Array(repeating: 0, count: minimum - samples.count)
     }
 
     func transcribe(samples: [Float]) async throws -> String {
-        let results = try await whisperKit.transcribe(audioArray: samples)
-        let transcript = results
-            .map(\.text)
-            .joined(separator: " ")
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-
+        let text: String
+        switch backend {
+        case .whisper(let whisperKit):
+            let results = try await whisperKit.transcribe(audioArray: samples)
+            text = results.map(\.text).joined(separator: " ")
+        case .parakeet(let manager):
+            // Share the loaded models, never a decoder state across dictations.
+            var state = try TdtDecoderState()
+            text = try await manager.transcribe(Self.parakeetInput(samples), decoderState: &state).text
+        }
+        let transcript = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !transcript.isEmpty else {
             throw TranscriptionEngine.TranscriptionError.emptyTranscript
         }
@@ -135,6 +166,10 @@ actor TranscriptionPipeline {
     private let load: @Sendable (ModelConfigurationDescriptor) async throws -> TranscriptionModel
 
     init(load: @escaping @Sendable (ModelConfigurationDescriptor) async throws -> TranscriptionModel = { descriptor in
+        if descriptor.tier == .parakeet {
+            guard let folder = descriptor.modelFolder else { throw CocoaError(.fileNoSuchFile) }
+            return try await TranscriptionModel(parakeetFolder: folder)
+        }
         let config = TranscriptionEngine.whisperKitConfigDescriptor(for: descriptor)
         return try await TranscriptionModel(config: WhisperKitConfig(
             model: config.model,

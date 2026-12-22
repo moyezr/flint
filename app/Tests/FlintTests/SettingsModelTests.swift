@@ -128,6 +128,42 @@ final class SettingsModelTests: XCTestCase {
         XCTAssertEqual(modelMetadataChangeCount, 2)
     }
 
+    func testExperimentalSelectionPersistsAndCanSwitchBackAfterDownloadFailure() async throws {
+        let model = makeModel(downloader: { variant, _, _ in
+            XCTAssertEqual(variant, ModelTier.parakeet.modelName)
+            throw URLError(.notConnectedToInternet)
+        })
+        model.setSelectedModelTier(.parakeet)
+        XCTAssertEqual(makeModel().settings.selectedModelTier, .parakeet)
+        await model.downloadSelectedModel()
+        XCTAssertNil(model.activeModelOperationTier)
+        XCTAssertFalse(model.errorMessage.isEmpty)
+
+        model.setSelectedModelTier(.accurate)
+        XCTAssertEqual(makeModel().settings.selectedModelTier, .accurate)
+        XCTAssertTrue(model.errorMessage.isEmpty)
+    }
+
+    func testFinishingDownloadDoesNotPrepareOverNewSelection() async throws {
+        let store = AppSettingsStore(defaults: defaults)
+        let model = makeModel(
+            modelPreparationAction: { _ in XCTFail("A stale download must not replace the selected pipeline.") },
+            downloader: { variant, root, _ in
+                let folder = try XCTUnwrap(root).appendingPathComponent(variant, isDirectory: true)
+                try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+                try Data([1]).write(to: folder.appendingPathComponent("model.bin"))
+                store.saveSelectedModelTier(.parakeet)
+                return folder
+            }
+        )
+        model.setSelectedModelTier(.balanced)
+        await model.downloadSelectedModel()
+        XCTAssertTrue(try XCTUnwrap(model.metadata(for: .balanced)).isInstalled)
+        XCTAssertEqual(store.load().selectedModelTier, .parakeet)
+        XCTAssertNil(model.activeModelOperationTier)
+        XCTAssertEqual(model.statusMessage, "Balanced downloaded.")
+    }
+
     func testVocabularyAddAndDeleteUsesLearningStore() async throws {
         let learningStore = LearningStore(databaseURL: tempRoot.appendingPathComponent("Learning.sqlite"))
         var publishedSnapshots: [MemorySnapshot] = []

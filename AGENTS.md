@@ -17,7 +17,7 @@ The dictation loop is the product. Recording must start promptly, the app must r
 Core promises:
 
 - The current direct beta is ARM64-only for Apple Silicon Macs running macOS 14 or newer; the app remains a menu bar utility with no Dock icon. The menu-bar item uses a monochrome template version of the `F/` mark, with a small badge when an update is available. Its status menu provides an enabled `Quit Flint` action that terminates through `NSApplication`, allowing normal shutdown cleanup to run.
-- Audio and transcript processing stay on the Mac. Whisper models may require a network download before first use, and paid builds use the network for activation/occasional renewal, but dictation itself is local.
+- Audio and transcript processing stay on the Mac. Speech models may require a network download before first use, and paid builds use the network for activation/occasional renewal, but dictation itself is local.
 - No account is required for dictation beyond the one-time license activation planned for paid builds.
 - Free public beta through a direct `.dmg`; the later paid release is planned as a one-time purchase, not a subscription.
 - Preserve the user's clipboard and never insert a dictation twice.
@@ -67,7 +67,7 @@ assets/brand/                Canonical orange- and white-background Flint logo m
 .github/workflows/           macOS app and Linux landing CI
 ```
 
-The root npm workspace only orchestrates `landing/`. The Swift package lives under `app/`; run Swift commands there.
+The root npm workspace only orchestrates `landing/`. The Swift package lives under `app/`; run Swift commands there with Swift 6.2 or newer.
 
 ## Local Commands
 
@@ -114,7 +114,7 @@ Current verified baseline: 310 Swift tests pass, two desktop Accessibility probe
 1. `ShortcutManager` interprets Right Option, Fn, Control+Space, or Cmd+Shift+Space in push-to-talk or toggle mode. Escape cancels.
 2. `AppCoordinator.startDictation()` checks local license authorization, installed/prepared model state, captures the active app and preferred AX insertion target, shows the overlay, and starts `AudioRecorder`.
 3. `AudioRecorder` records a temporary `.m4a`. It exposes average and peak metering values for the visualizer.
-4. `TranscriptionEngine` reuses a cached WhisperKit pipeline selected through `ModelManager`.
+4. `TranscriptionEngine` reuses one cached model selected through `ModelManager`. WhisperKit is the default. Parakeet TDT v3 is an explicit experimental Apple Silicon option with local-only loading and fresh decoder state per dictation.
 5. `DictionaryEngine` applies the immutable `MemorySnapshot` plus built-in developer vocabulary.
 6. `CleanupEngine` applies the selected mode and explicit formatting preferences.
 7. `DictationOutputPolicy` rejects empty output.
@@ -127,8 +127,8 @@ Important files:
 - `AppCoordinator.swift`: lifecycle, menu, core loop, timeouts, model recovery, recent corrections.
 - `ShortcutSettings.swift`: global event tap and shortcut state machine.
 - `AudioRecorder.swift`: AVAudioRecorder and metering.
-- `ModelManager.swift`: Fast (`tiny`), Balanced (`base`), and Accurate (`large-v3-v20240930_626MB`) downloads under Flint's cache root. Fresh Apple Silicon onboarding selects Accurate without a model picker; Intel onboarding defaults to Balanced and keeps the picker. Existing persisted choices are preserved.
-- `TranscriptionEngine.swift`: cached WhisperKit pipelines and user-facing transcription errors.
+- `ModelManager.swift`: Fast (`tiny`), Balanced (`base`), Accurate (`large-v3-v20240930_626MB`), and experimental Parakeet (`parakeet-tdt-0.6b-v3`) downloads under Flint's cache root. Fresh Apple Silicon onboarding selects Accurate without a model picker; Intel onboarding defaults to Balanced and keeps the picker. Existing persisted choices are preserved.
+- `TranscriptionEngine.swift`: WhisperKit and FluidAudio Parakeet inference, the single-model cache and user-facing errors.
 - `ModelPreparationLifecycle.swift`: generation-based preparation/retry state. A preparation failure must be recoverable by the next shortcut press; never require a process restart.
 - `CleanupEngine.swift`: Verbatim, Clean, Polished, Prompt, Message, and Email modes.
 - `TextInsertion.swift`: AX insertion, rich-composer protections, paste fallback, and clipboard restoration.

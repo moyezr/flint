@@ -12,6 +12,8 @@ it is not a notarized production release.
 
 ## Development
 
+Use Swift 6.2 or newer.
+
 Build:
 
 ```sh
@@ -24,7 +26,7 @@ Run:
 swift run Flint
 ```
 
-The app runs as a menu bar process with no dock icon. By default, hold Right Option to record, release to process and insert, and press Escape while recording to cancel. Use the Shortcut submenu to choose Right Option, Control+Space, or Cmd+Shift+Space, and use the Input Behavior submenu to choose Push-to-Talk or Toggle. Use the Current Mode submenu to choose Clean, Verbatim, Polished, Prompt, Message, or Email cleanup before insertion. Recordings are written as temporary `.m4a` files and transcribed locally through WhisperKit before being removed.
+The app runs as a menu bar process with no dock icon. By default, hold Right Option to record, release to process and insert, and press Escape while recording to cancel. Use the Shortcut submenu to choose Right Option, Control+Space, or Cmd+Shift+Space, and use the Input Behavior submenu to choose Push-to-Talk or Toggle. Use the Current Mode submenu to choose Clean, Verbatim, Polished, Prompt, Message, or Email cleanup before insertion. Recordings are written as temporary `.m4a` files and transcribed locally through the selected engine before being removed.
 
 Flint captures the focused text target when recording starts and tries that target first when inserting the final text. If that target is gone or rejects direct insertion, it falls back to the current focused field, then clipboard paste with clipboard preservation, then copy-only.
 
@@ -38,9 +40,13 @@ For a clean first-run test, choose **Privacy → Delete All Local Data** in Flin
 
 ## Local Transcription
 
-Flint uses the official Argmax OSS Swift package and the `WhisperKit` product for on-device transcription. The transcription pipeline is initialized once and cached behind `TranscriptionEngine`, so repeated dictations reuse the same model/runtime instead of recreating it.
+Fast, Balanced and Accurate use WhisperKit. Fresh Apple Silicon onboarding selects Accurate. Existing model choices are preserved.
 
-WhisperKit may download its default model files on first use and needs network access for that initial setup. After the model is present in WhisperKit's local cache, transcription runs locally on the Mac.
+To try **Parakeet (Experimental)** on Apple Silicon, open **Settings → Models**, select Parakeet and choose **Download**. The first setup downloads about 613 MiB and prepares NVIDIA Parakeet TDT 0.6B v3 using FluidAudio. The menu bar Model submenu offers the same selection and download actions. To switch back, select any installed WhisperKit tier. You can do this while the download finishes. To remove Parakeet, select it, choose **Delete**, then select an installed model.
+
+Each engine reuses one prepared model and transcribes locally. Parakeet loads only from Flint’s model cache and starts each dictation with fresh decoder state. If setup fails, retry the download or select a working WhisperKit tier. Flint never silently switches engines. Both engines use the same dictionary, cleanup and insertion logic.
+
+To exercise the actual Parakeet download, preparation and deletion in an isolated temporary folder on Apple Silicon, run `FLINT_RUN_PARAKEET_DOWNLOAD=1 swift test --filter ParakeetIntegrationTests`. This downloads the model again and removes the test copy afterward.
 
 ## Text Cleanup
 

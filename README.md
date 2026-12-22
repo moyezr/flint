@@ -19,8 +19,8 @@ The code is available under the [MIT License](./LICENSE).
 
 ## What Flint does
 
-- Runs transcription locally with WhisperKit after the selected speech model is
-  downloaded.
+- Runs transcription locally with WhisperKit by default. Apple Silicon users can
+  also download experimental Parakeet TDT v3.
 - Supports push-to-talk and toggle shortcuts, including Right Option and Fn.
 - Inserts dictated text at the captured cursor target while preserving the
   clipboard and preventing duplicate insertion.
@@ -35,7 +35,7 @@ The code is available under the [MIT License](./LICENSE).
 ```mermaid
 flowchart LR
     Shortcut[Global shortcut] --> Audio[Temporary audio recording]
-    Audio --> Whisper[WhisperKit transcription]
+    Audio --> Whisper[WhisperKit or experimental Parakeet]
     Whisper --> Dictionary[Local vocabulary]
     Dictionary --> Cleanup[Cleanup mode]
     Cleanup --> Policy[Output safety checks]
@@ -69,7 +69,7 @@ assets/brand/                Canonical Flint logo masters
 ### Requirements
 
 - An Apple Silicon Mac running macOS 14 or newer
-- Xcode or Xcode Command Line Tools with Swift 5.9 or newer
+- Xcode or Xcode Command Line Tools with Swift 6.2 or newer
 - An internet connection for Swift dependencies and the first speech-model
   download
 

@@ -50,14 +50,82 @@ final class ModelManagerTests: XCTestCase {
         XCTAssertEqual(manager.selectedTier(), .balanced)
     }
 
-    func testMetadataListsThreeTiers() {
-        let manager = makeManager()
+    func testMetadataKeepsWhisperTiersAndOffersExperimentalParakeetOnAppleSilicon() {
+        let metadata = makeManager().metadata()
+        XCTAssertEqual(metadata.prefix(3).map(\.tier), [.fast, .balanced, .accurate])
+        XCTAssertEqual(metadata.prefix(3).map(\.displayName), ["Fast", "Balanced", "Accurate"])
+        XCTAssertEqual(metadata.prefix(3).map(\.modelName), ["tiny", "base", "large-v3-v20240930_626MB"])
+        let experimental = metadata.first { $0.tier == .parakeet }
+        if ModelRecommendation.current.isAppleSilicon {
+            XCTAssertEqual(experimental?.displayName, "Parakeet (Experimental)")
+            XCTAssertEqual(experimental?.modelName, "parakeet-tdt-0.6b-v3")
+        } else {
+            XCTAssertNil(experimental)
+        }
+    }
 
-        let metadata = manager.metadata()
+    func testParakeetAndWhisperInstallSwitchAndDeleteIndependently() async throws {
+        var variants: [String] = []
+        let manager = makeManager { variant, root, _ in
+            variants.append(variant)
+            let folder = try self.createModelFolder(named: variant, in: root!)
+            if variant == ModelTier.parakeet.modelName {
+                for name in ["Preprocessor", "Encoder_v2", "Decoder", "JointDecisionv3"] {
+                    let bundle = folder.appendingPathComponent("\(name).mlmodelc")
+                    try FileManager.default.createDirectory(at: bundle, withIntermediateDirectories: true)
+                    try Data([1]).write(to: bundle.appendingPathComponent("coremldata.bin"))
+                    try Data("{}".utf8).write(to: bundle.appendingPathComponent("model.mil"))
+                }
+                try Data("{}".utf8).write(to: folder.appendingPathComponent("parakeet_vocab.json"))
+            }
+            return folder
+        }
 
-        XCTAssertEqual(metadata.map(\.tier), [.fast, .balanced, .accurate])
-        XCTAssertEqual(metadata.map(\.displayName), ["Fast", "Balanced", "Accurate"])
-        XCTAssertEqual(metadata.map(\.modelName), ["tiny", "base", "large-v3-v20240930_626MB"])
+        try await manager.downloadModel(for: .balanced)
+        manager.saveSelectedTier(.parakeet)
+        let installed = try await manager.downloadSelectedModel()
+        XCTAssertTrue(installed.isInstalled)
+        XCTAssertEqual(makeManager().selectedConfigurationDescriptor().modelFolder, installed.installedFolder)
+        try await manager.downloadSelectedModel()
+        XCTAssertEqual(variants, ["base", "parakeet-tdt-0.6b-v3"])
+        try manager.deleteSelectedModel()
+        XCTAssertFalse(manager.metadata(for: .parakeet).isInstalled)
+        XCTAssertTrue(manager.metadata(for: .balanced).isInstalled)
+
+        try await manager.downloadSelectedModel()
+        try manager.deleteAllCachedModelsAndReferences()
+        XCTAssertNil(defaults.object(forKey: "installedModelFolder.parakeet"))
+        XCTAssertNil(defaults.object(forKey: "installedModelFingerprint.parakeet"))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: try XCTUnwrap(installed.installedFolder).path))
+    }
+
+    func testPartialParakeetDownloadCannotBecomeInstalled() async throws {
+        let manager = makeManager { variant, root, _ in
+            try self.createModelFolder(named: variant, in: root!)
+        }
+        do {
+            try await manager.downloadModel(for: .parakeet)
+            XCTFail("A partial bundle must not be marked installed")
+        } catch {
+            XCTAssertEqual((error as? CocoaError)?.code, .fileReadCorruptFile)
+        }
+        XCTAssertFalse(manager.metadata(for: .parakeet).isInstalled)
+        XCTAssertNil(defaults.object(forKey: "installedModelFolder.parakeet"))
+    }
+
+    func testParakeetDownloadRefusesSymlinkBeforeNetworkAccess() async throws {
+        let destination = tempRoot.appendingPathComponent(ModelTier.parakeet.modelName)
+        try FileManager.default.createSymbolicLink(at: destination, withDestinationURL: tempRoot)
+        do {
+            _ = try await ModelManager.productionDownloader(
+                variant: ModelTier.parakeet.modelName, downloadBase: tempRoot, progressCallback: nil
+            )
+            XCTFail("The model destination cannot be a symbolic link")
+        } catch {
+            guard case ModelManager.ModelManagerError.downloadedPathOutsideCacheRoot = error else {
+                return XCTFail("Unexpected error: \(error)")
+            }
+        }
     }
 
     func testInstalledStateFollowsSavedPathExistence() async throws {

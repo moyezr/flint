@@ -259,7 +259,8 @@ final class AppCoordinator: NSObject, NSMenuDelegate {
         insertionTargetBehaviorMenuItem = insertionTargetItem
         let modelItem = NSMenuItem(title: "", action: nil, keyEquivalent: "")
         let modelSubmenu = NSMenu()
-        modelSelectionMenuItems = ModelTier.allCases.map { tier in
+        modelSubmenu.autoenablesItems = false
+        modelSelectionMenuItems = ModelTier.selectable.map { tier in
             let metadata = modelManager.metadata(for: tier)
             let item = NSMenuItem(title: modelSelectionTitle(for: metadata), action: #selector(selectModelTier(_:)), keyEquivalent: "")
             item.target = self
@@ -304,6 +305,7 @@ final class AppCoordinator: NSObject, NSMenuDelegate {
 
     func menuWillOpen(_ menu: NSMenu) {
         updatePermissionMenuItem()
+        if settingsWindow?.activeModelOperationTier != nil { updateModelMenuUI() }
         fixThisDictationMenuItem?.isEnabled = !recentDictationBuffer.isEmpty
     }
 
@@ -367,12 +369,16 @@ final class AppCoordinator: NSObject, NSMenuDelegate {
             item.title = modelSelectionTitle(for: modelManager.metadata(for: tier))
             item.state = tier == selectedTier ? .on : .off
         }
+        let busy = settingsWindow?.activeModelOperationTier
         downloadModelMenuItem?.title = metadata.isInstalled
             ? "\(selectedTier.displayName) Installed"
             : "Download \(selectedTier.displayName)"
-        downloadModelMenuItem?.isEnabled = !metadata.isInstalled
+        if let busy {
+            downloadModelMenuItem?.title = "Setting up \(busy.displayName)…"
+        }
+        downloadModelMenuItem?.isEnabled = !metadata.isInstalled && busy == nil
         deleteModelMenuItem?.title = "Delete \(selectedTier.displayName)"
-        deleteModelMenuItem?.isEnabled = metadata.isInstalled
+        deleteModelMenuItem?.isEnabled = metadata.isInstalled && busy == nil
         settingsWindow?.refresh()
     }
 
@@ -455,15 +461,10 @@ final class AppCoordinator: NSObject, NSMenuDelegate {
     }
 
     @objc private func downloadSelectedModel() {
-        downloadModelMenuItem?.isEnabled = false
+        let controller = settingsController()
         Task { @MainActor in
-            do {
-                _ = try await modelManager.downloadSelectedModel()
-                try await transcriptionEngine.prepareSelectedModel()
-                updateModelMenuUI()
-            } catch {
-                updateModelMenuUI()
-                showError(title: "Model Download Failed", message: error.localizedDescription)
+            if let error = await controller.downloadSelectedModel() {
+                showError(title: "Model Download Failed", message: error)
             }
         }
     }
@@ -478,11 +479,11 @@ final class AppCoordinator: NSObject, NSMenuDelegate {
     }
 
     @objc private func showSettings() {
-        if let settingsWindow {
-            settingsWindow.show()
-            return
-        }
+        settingsController().show()
+    }
 
+    private func settingsController() -> SettingsWindowController {
+        if let settingsWindow { return settingsWindow }
         let controller = SettingsWindowController(
             settingsStore: appSettingsStore,
             modelManager: modelManager,
@@ -497,7 +498,7 @@ final class AppCoordinator: NSObject, NSMenuDelegate {
             },
             modelPreparationAction: { [modelManager, transcriptionEngine] tier in
                 do {
-                    try await transcriptionEngine.prepareSelectedModel()
+                    try await transcriptionEngine.prepareModel(for: tier)
                 } catch {
                     try? modelManager.deleteModel(for: tier)
                     throw error
@@ -517,7 +518,7 @@ final class AppCoordinator: NSObject, NSMenuDelegate {
             }
         )
         settingsWindow = controller
-        controller.show()
+        return controller
     }
 
     @objc private func showAppModeSettings() {
@@ -705,7 +706,7 @@ final class AppCoordinator: NSObject, NSMenuDelegate {
             modelManager: modelManager,
             modelPreparationAction: { [modelManager, transcriptionEngine] tier in
                 do {
-                    try await transcriptionEngine.prepareSelectedModel()
+                    try await transcriptionEngine.prepareModel(for: tier)
                 } catch {
                     try? modelManager.deleteModel(for: tier)
                     throw error

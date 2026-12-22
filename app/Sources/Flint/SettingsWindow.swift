@@ -53,6 +53,14 @@ final class SettingsWindowController {
         NSApp.activate(ignoringOtherApps: true)
     }
 
+    var activeModelOperationTier: ModelTier? { model.activeModelOperationTier }
+
+    func downloadSelectedModel() async -> String? {
+        model.refresh()
+        await model.downloadSelectedModel()
+        return model.errorMessage.isEmpty ? nil : model.errorMessage
+    }
+
     func refresh() {
         model.refresh()
     }
@@ -80,6 +88,7 @@ final class SettingsModel: ObservableObject {
     @Published private(set) var statusMessage = ""
     @Published private(set) var errorMessage = ""
     @Published private(set) var activeModelOperationTier: ModelTier?
+    @Published private(set) var modelDownloadProgress = 0.0
     @Published private(set) var launchAtLoginStatus: LaunchAtLoginStatus
 
     private let settingsStore: AppSettingsStore
@@ -193,28 +202,45 @@ final class SettingsModel: ObservableObject {
     }
 
     func downloadSelectedModel() async {
+        guard activeModelOperationTier == nil else { return }
         let tier = settings.selectedModelTier
         activeModelOperationTier = tier
+        modelDownloadProgress = 0
         statusMessage = "Downloading \(tier.displayName)..."
         errorMessage = ""
-        do {
-            _ = try await modelManager.downloadModel(for: tier)
-            statusMessage = "Preparing \(tier.displayName)..."
-            try await modelPreparationAction(tier)
+        defer {
+            activeModelOperationTier = nil
             refreshModelMetadata()
             onModelMetadataChanged()
-            statusMessage = "\(tier.displayName) model is ready."
+        }
+        do {
+            _ = try await modelManager.downloadModel(for: tier) { [weak self] progress in
+                let fraction = progress.fractionCompleted
+                Task { @MainActor in
+                    guard let self, self.activeModelOperationTier == tier else { return }
+                    self.modelDownloadProgress = min(1, max(self.modelDownloadProgress, fraction))
+                }
+            }
+            // Switching back to an installed model must not evict it when this download finishes.
+            guard settingsStore.load().selectedModelTier == tier else {
+                statusMessage = "\(tier.displayName) downloaded."
+                return
+            }
+            modelDownloadProgress = 1
+            statusMessage = "Preparing \(tier.displayName)..."
+            try await modelPreparationAction(tier)
+            statusMessage = settingsStore.load().selectedModelTier == tier
+                ? "\(tier.displayName) model is ready."
+                : "\(tier.displayName) downloaded."
         } catch {
-            refreshModelMetadata()
             statusMessage = ""
             errorMessage = error.localizedDescription
         }
-        activeModelOperationTier = nil
     }
 
     func deleteSelectedModel() {
+        guard activeModelOperationTier == nil else { return }
         let tier = settings.selectedModelTier
-        activeModelOperationTier = tier
         errorMessage = ""
         do {
             try modelManager.deleteModel(for: tier)
@@ -226,7 +252,6 @@ final class SettingsModel: ObservableObject {
             statusMessage = ""
             errorMessage = error.localizedDescription
         }
-        activeModelOperationTier = nil
     }
 
     func addVocabularyReplacement(replaceExisting: Bool = false) async {
@@ -603,14 +628,14 @@ struct SettingsView: View {
                 SettingsSection("Models") {
                     SettingsPickerRow(
                         title: "Selected Model",
-                        detail: "The selected tier is used for transcription.",
-                        width: 190,
+                        detail: "Fast, Balanced and Accurate use WhisperKit. Select any installed model to switch back.",
+                        width: 230,
                         selection: Binding(
                             get: { model.settings.selectedModelTier },
                             set: { model.setSelectedModelTier($0) }
                         )
                     ) {
-                        ForEach(ModelTier.allCases, id: \.self) { tier in
+                        ForEach(ModelTier.selectable, id: \.self) { tier in
                             Text(tier.displayName).tag(tier)
                         }
                     }
@@ -619,7 +644,8 @@ struct SettingsView: View {
                         ModelSettingsRow(
                             metadata: metadata,
                             isSelected: metadata.tier == model.settings.selectedModelTier,
-                            isBusy: model.activeModelOperationTier == metadata.tier,
+                            isBusy: model.activeModelOperationTier != nil,
+                            progress: model.activeModelOperationTier == metadata.tier ? model.modelDownloadProgress : nil,
                             onSelect: { model.setSelectedModelTier(metadata.tier) },
                             onDownload: {
                                 Task { await model.downloadSelectedModel() }
@@ -819,6 +845,7 @@ private struct ModelSettingsRow: View {
     let metadata: ModelMetadata
     let isSelected: Bool
     let isBusy: Bool
+    let progress: Double?
     let onSelect: () -> Void
     let onDownload: () -> Void
     let onDelete: () -> Void
@@ -838,14 +865,19 @@ private struct ModelSettingsRow: View {
                 Text("\(metadata.modelName) · \(metadata.sizeLabel) · \(metadata.hardwareLabel)")
                     .font(.system(size: 12))
                     .foregroundStyle(.secondary)
-                Text(metadata.isInstalled ? "Installed" : "Not installed")
-                    .font(.system(size: 12))
-                    .foregroundStyle(metadata.isInstalled ? Color.secondary : Color.red)
+                if let progress {
+                    ProgressView(value: progress) {
+                        Text(progress < 1 ? "Downloading \(Int(progress * 100))%" : "Preparing model…")
+                    }
+                } else {
+                    Text(metadata.isInstalled ? "Installed" : "Not installed")
+                        .font(.system(size: 12))
+                        .foregroundStyle(metadata.isInstalled ? Color.secondary : Color.red)
+                }
             }
             Spacer(minLength: 16)
             if !isSelected {
                 Button("Select", action: onSelect)
-                    .disabled(isBusy)
             }
             Button(metadata.isInstalled ? "Installed" : "Download", action: onDownload)
                 .disabled(!isSelected || metadata.isInstalled || isBusy)
