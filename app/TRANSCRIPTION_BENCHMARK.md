@@ -1,5 +1,7 @@
 # Local transcription benchmark
 
+For raw engine comparisons, see the [six-clip WAV benchmark](../benchmarks/README.md) and [recorded results](../benchmarks/results/README.md). Keep those results separate from the AAC history below.
+
 Prepare a model in Flint on an Apple Silicon Mac with Xcode installed. Quit other inference workloads, then run from `app/` with a consistent power mode.
 
 ```sh
