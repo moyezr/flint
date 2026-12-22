@@ -42,6 +42,7 @@ struct InsertionTargetBehaviorStore {
 enum TextInsertionTargetKind: Equatable, Sendable {
     case standard
     case richWebComposer
+    case terminal
 }
 
 struct TextInsertionTarget {
@@ -72,17 +73,20 @@ struct TextInsertionEngine {
     private let focusedTargetProvider: @MainActor () -> TextInsertionTarget?
     private let accessibilityInserter: @MainActor (TextInsertionTarget, String) -> Bool
     private let pasteFallback: @MainActor (String) -> Bool
+    private let terminalPaste: @MainActor (String, TextInsertionTarget) -> Bool
     private let copyToClipboard: @MainActor (String) -> Void
 
     init(
         focusedTargetProvider: @escaping @MainActor () -> TextInsertionTarget? = TextInsertionEngine.focusedTarget,
         accessibilityInserter: @escaping @MainActor (TextInsertionTarget, String) -> Bool = TextInsertionEngine.insert,
         pasteFallback: @escaping @MainActor (String) -> Bool = { ClipboardManager().pasteWithPreservedClipboard($0) },
+        terminalPaste: @escaping @MainActor (String, TextInsertionTarget) -> Bool = TerminalPaste.perform,
         copyToClipboard: @escaping @MainActor (String) -> Void = TextInsertionEngine.copyToClipboard
     ) {
         self.focusedTargetProvider = focusedTargetProvider
         self.accessibilityInserter = accessibilityInserter
         self.pasteFallback = pasteFallback
+        self.terminalPaste = terminalPaste
         self.copyToClipboard = copyToClipboard
     }
 
@@ -117,6 +121,17 @@ struct TextInsertionEngine {
     ) async -> TextInsertionResult {
         switch targetBehavior {
         case .recordingStart:
+            // Terminal tabs share a PID. Require the same view before pasting.
+            if let preferredTarget, preferredTarget.kind == .terminal {
+                guard let current = focusedTargetProvider(),
+                      current.kind == .terminal,
+                      current.processIdentifier == preferredTarget.processIdentifier,
+                      CFEqual(current.element, preferredTarget.element) else {
+                    copyToClipboard(text)
+                    return .copiedToClipboard
+                }
+                return pasteIntoTerminal(text, target: current)
+            }
             if let preferredTarget, preferredTarget.kind == .richWebComposer {
                 return insertIntoCapturedWebComposer(text, preferredTarget: preferredTarget)
             }
@@ -125,18 +140,7 @@ struct TextInsertionEngine {
                 return .inserted
             }
 
-            // Accessibility can return a distinct object instance for the same browser field.
-            // Do not use object identity to decide whether the paste fallback is safe to attempt.
-            if let focusedTarget = focusedTargetProvider() {
-                if focusedTarget.kind == .richWebComposer {
-                    return pasteOnceOrCopy(text)
-                }
-                if accessibilityInserter(focusedTarget, text) {
-                    return .inserted
-                }
-            }
-
-            return pasteOnceOrCopy(text)
+            return insertAtCurrentTargetOrFallback(text)
 
         case .transcriptionFinish:
             return insertAtCurrentTargetOrFallback(text)
@@ -146,6 +150,9 @@ struct TextInsertionEngine {
     @MainActor
     private func insertAtCurrentTargetOrFallback(_ text: String) -> TextInsertionResult {
         if let focusedTarget = focusedTargetProvider() {
+            if focusedTarget.kind == .terminal {
+                return pasteIntoTerminal(text, target: focusedTarget)
+            }
             if focusedTarget.kind == .richWebComposer {
                 return pasteOnceOrCopy(text)
             }
@@ -155,6 +162,15 @@ struct TextInsertionEngine {
         }
 
         return pasteOnceOrCopy(text)
+    }
+
+    @MainActor
+    private func pasteIntoTerminal(_ text: String, target: TextInsertionTarget) -> TextInsertionResult {
+        guard terminalPaste(text, target) else {
+            copyToClipboard(text)
+            return .copiedToClipboard
+        }
+        return .inserted
     }
 
     @MainActor
@@ -186,6 +202,14 @@ struct TextInsertionEngine {
     }
 
     private static func focusedTarget() -> TextInsertionTarget? {
+        // Terminal can expose a focused view even when the system-wide AX lookup fails.
+        // Avoid fetching AXValue here: it contains scrollback, not the CLI input buffer.
+        if let app = NSWorkspace.shared.frontmostApplication, app.bundleIdentifier == "com.apple.Terminal" {
+            let application = AXUIElementCreateApplication(app.processIdentifier)
+            // A missing view must not fall through to an untargeted global paste.
+            let view = TerminalPaste.focusedView(in: application) ?? application
+            return TextInsertionTarget(element: view, kind: .terminal)
+        }
         let systemWide = AXUIElementCreateSystemWide()
         var focusedObject: CFTypeRef?
         guard AXUIElementCopyAttributeValue(systemWide, kAXFocusedUIElementAttribute as CFString, &focusedObject) == .success,
@@ -430,15 +454,61 @@ struct TextInsertionEngine {
     }
 }
 
+private enum TerminalPaste {
+    static func focusedView(in application: AXUIElement) -> AXUIElement? {
+        guard let view = attribute(application, kAXFocusedUIElementAttribute),
+              CFGetTypeID(view) == AXUIElementGetTypeID() else { return nil }
+        return (view as! AXUIElement)
+    }
+
+    static func perform(_ text: String, target: TextInsertionTarget) -> Bool {
+        guard let pid = target.processIdentifier else { return false }
+        let application = AXUIElementCreateApplication(pid)
+        guard let item = pasteMenuItem(in: application) else { return false }
+        return ClipboardManager().pasteWithPreservedClipboard(text, pasteboard: .general, restoreDelay: 0.75) {
+            guard NSWorkspace.shared.frontmostApplication?.processIdentifier == pid,
+                  let view = focusedView(in: application), CFEqual(view, target.element) else { return false }
+            return AXUIElementPerformAction(item, kAXPressAction as CFString) == .success
+        }
+    }
+
+    // Use Terminal's native Paste action. Match plain Cmd+V independent of menu language,
+    // excluding Paste Selection and Paste Escaped Text, which use additional modifiers.
+    private static func pasteMenuItem(in application: AXUIElement) -> AXUIElement? {
+        guard let bar = attribute(application, kAXMenuBarAttribute) else { return nil }
+        for entry in children(bar as! AXUIElement) {
+            guard let menu = children(entry).first else { continue }
+            for item in children(menu) {
+                if (attribute(item, kAXMenuItemCmdCharAttribute) as? String)?.uppercased() == "V",
+                   attribute(item, kAXMenuItemCmdModifiersAttribute) as? Int == 0 {
+                    return item
+                }
+            }
+        }
+        return nil
+    }
+
+    private static func children(_ element: AXUIElement) -> [AXUIElement] {
+        attribute(element, kAXChildrenAttribute) as? [AXUIElement] ?? []
+    }
+
+    private static func attribute(_ element: AXUIElement, _ key: String) -> CFTypeRef? {
+        var value: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(element, key as CFString, &value) == .success else { return nil }
+        return value
+    }
+}
+
 struct ClipboardManager {
     func pasteWithPreservedClipboard(_ text: String) -> Bool {
-        pasteWithPreservedClipboard(text, pasteboard: .general, restoreDelay: 0.75)
+        pasteWithPreservedClipboard(text, pasteboard: .general, restoreDelay: 0.75, submit: sendPasteShortcut)
     }
 
     func pasteWithPreservedClipboard(
         _ text: String,
         pasteboard: NSPasteboard,
-        restoreDelay: TimeInterval
+        restoreDelay: TimeInterval,
+        submit: () -> Bool
     ) -> Bool {
         let savedItems = snapshotItems(from: pasteboard)
 
@@ -449,7 +519,7 @@ struct ClipboardManager {
         }
 
         let temporaryChangeCount = pasteboard.changeCount
-        let pasteSucceeded = sendPasteShortcut()
+        let pasteSucceeded = submit()
         guard pasteSucceeded else {
             restore(savedItems, to: pasteboard)
             return false

@@ -158,6 +158,65 @@ final class TextInsertionEngineTests: XCTestCase {
         XCTAssertEqual(insertedText, "dictated text")
     }
 
+    func testTerminalPastesOnceWithoutWritingAccessibilityText() async {
+        let terminal = TextInsertionTarget(
+            element: AXUIElementCreateApplication(getpid()), kind: .terminal
+        )
+        for behavior in InsertionTargetBehavior.allCases {
+            var pastes: [String] = []
+            let engine = TextInsertionEngine(
+                focusedTargetProvider: { terminal },
+                accessibilityInserter: { _, _ in
+                    XCTFail("The terminal buffer is not an editable text field.")
+                    return true
+                },
+                pasteFallback: { _ in XCTFail("Do not also post a global shortcut."); return false },
+                terminalPaste: { text, _ in pastes.append(text); return true },
+                copyToClipboard: { _ in XCTFail("Unexpected copy") }
+            )
+            let result = await engine.insert("review this", preferredTarget: terminal, targetBehavior: behavior)
+            XCTAssertEqual(result, .inserted)
+            XCTAssertEqual(pastes, ["review this"])
+        }
+    }
+
+    func testCapturedTerminalCopiesWhenFocusLeavesTheSession() async {
+        let captured = TextInsertionTarget(
+            element: AXUIElementCreateApplication(getpid()), kind: .terminal
+        )
+        let other = TextInsertionTarget(
+            element: AXUIElementCreateSystemWide(), kind: .terminal, processIdentifier: getpid()
+        )
+        for current in [other, TextInsertionTarget(element: captured.element), nil] {
+            var copies: [String] = []
+            let engine = TextInsertionEngine(
+                focusedTargetProvider: { current },
+                accessibilityInserter: { _, _ in XCTFail("Unexpected AX write"); return false },
+                pasteFallback: { _ in XCTFail("Unexpected shortcut"); return false },
+                terminalPaste: { _, _ in XCTFail("Terminal lost focus"); return false },
+                copyToClipboard: { copies.append($0) }
+            )
+            let result = await engine.insert("review this", preferredTarget: captured)
+            XCTAssertEqual(result, .copiedToClipboard)
+            XCTAssertEqual(copies, ["review this"])
+        }
+    }
+
+    func testTerminalPasteFailureCopiesOnceWithoutRetry() async {
+        let terminal = TextInsertionTarget(element: AXUIElementCreateApplication(getpid()), kind: .terminal)
+        var events: [String] = []
+        let engine = TextInsertionEngine(
+            focusedTargetProvider: { terminal },
+            accessibilityInserter: { _, _ in XCTFail("Unexpected AX write"); return false },
+            pasteFallback: { _ in XCTFail("Unexpected shortcut"); return false },
+            terminalPaste: { _, _ in events.append("paste"); return false },
+            copyToClipboard: { _ in events.append("copy") }
+        )
+        let result = await engine.insert("review this")
+        XCTAssertEqual(result, .copiedToClipboard)
+        XCTAssertEqual(events, ["paste", "copy"])
+    }
+
     func testCapturedWebComposerUsesOnePasteAttemptAndNeverAccessibilityInsertion() async {
         let capturedTarget = TextInsertionTarget(
             element: AXUIElementCreateSystemWide(),
