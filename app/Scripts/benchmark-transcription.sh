@@ -3,8 +3,8 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 case "${1:-accurate}" in
-    fast|balanced|accurate) export FLINT_BENCHMARK_TIER="${1:-accurate}" ;;
-    *) echo "Usage: $0 [fast|balanced|accurate]" >&2; exit 2 ;;
+    fast|balanced|accurate|parakeet) export FLINT_BENCHMARK_TIER="${1:-accurate}" ;;
+    *) echo "Usage: $0 [fast|balanced|accurate|parakeet]" >&2; exit 2 ;;
 esac
 
 scratch=$(mktemp -d)

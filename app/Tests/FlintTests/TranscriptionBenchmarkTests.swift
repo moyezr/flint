@@ -18,23 +18,10 @@ final class TranscriptionBenchmarkTests: XCTestCase {
         let suite = "FlintBenchmark.\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
-        let manager = ModelManager(defaults: defaults)
-        let models = manager.modelCacheRoot.appendingPathComponent("models")
-        let folder = models.appendingPathComponent("argmaxinc/whisperkit-coreml/openai_whisper-\(tier.modelName)")
-        let tokenizer = tier == .accurate ? "large-v3" : tier.modelName
-        let tokenizerFolder = models.appendingPathComponent("openai/whisper-\(tokenizer)")
-        for url in [folder.appendingPathComponent("AudioEncoder.mlmodelc"),
-                    folder.appendingPathComponent("MelSpectrogram.mlmodelc"),
-                    folder.appendingPathComponent("TextDecoder.mlmodelc"),
-                    tokenizerFolder.appendingPathComponent("tokenizer.json"),
-                    tokenizerFolder.appendingPathComponent("tokenizer_config.json")] {
-            guard FileManager.default.fileExists(atPath: url.path) else {
-                return XCTFail("Prepare \(tier.displayName) in Flint first. Missing \(url.lastPathComponent).")
-            }
-        }
-        defaults.set(folder.path, forKey: "installedModelFolder.\(tier.rawValue)")
-        manager.saveSelectedTier(tier)
-        _ = try XCTUnwrap(manager.selectedConfigurationDescriptor().modelFolder)
+        let root = environment["FLINT_BENCHMARK_MODELS"].map { URL(fileURLWithPath: $0) }
+            ?? ModelManager.defaultModelCacheRoot()
+        let manager = ModelManager(defaults: defaults, modelCacheRoot: root)
+        try selectInstalled(tier, manager: manager, defaults: defaults)
 
         let engine = TranscriptionEngine(modelManager: manager)
         let clock = ContinuousClock()
@@ -69,6 +56,42 @@ final class TranscriptionBenchmarkTests: XCTestCase {
         }
         warm.sort()
         print("Flint benchmark warm_median=\(warm[warm.count / 2]) warm_max=\(warm[warm.count - 1]) matches=\(matches)/10")
+
+        // Exercise eviction and fresh decoder state separately from timed samples.
+        if tier == .parakeet, environment["FLINT_VERIFY_SWITCH"] == "1" {
+            for next in [ModelTier.accurate, .parakeet] {
+                try selectInstalled(next, manager: manager, defaults: defaults)
+                try await engine.prepareSelectedModel()
+                let transcript = try await engine.transcribe(audioFileURL: audio)
+                XCTAssertEqual(words(transcript), words(reference))
+                print("Verified switch to \(next.modelName)")
+            }
+        }
+    }
+
+    private func selectInstalled(_ tier: ModelTier, manager: ModelManager, defaults: UserDefaults) throws {
+        let folder: URL
+        if tier == .parakeet {
+            folder = manager.modelCacheRoot.appendingPathComponent(tier.modelName)
+        } else {
+            let models = manager.modelCacheRoot.appendingPathComponent("models")
+            folder = models.appendingPathComponent("argmaxinc/whisperkit-coreml/openai_whisper-\(tier.modelName)")
+            let tokenizer = tier == .accurate ? "large-v3" : tier.modelName
+            let tokenizerFolder = models.appendingPathComponent("openai/whisper-\(tokenizer)")
+            for url in [folder.appendingPathComponent("AudioEncoder.mlmodelc"),
+                        folder.appendingPathComponent("MelSpectrogram.mlmodelc"),
+                        folder.appendingPathComponent("TextDecoder.mlmodelc"),
+                        tokenizerFolder.appendingPathComponent("tokenizer.json"),
+                        tokenizerFolder.appendingPathComponent("tokenizer_config.json")] {
+                guard FileManager.default.fileExists(atPath: url.path) else {
+                    throw CocoaError(.fileNoSuchFile, userInfo: [NSFilePathErrorKey: url.path])
+                }
+            }
+        }
+        defaults.set(folder.path, forKey: "installedModelFolder.\(tier.rawValue)")
+        manager.saveSelectedTier(tier)
+        _ = try XCTUnwrap(manager.selectedConfigurationDescriptor().modelFolder,
+                          "Prepare \(tier.displayName) first.")
     }
 
     private func words(_ text: String) -> [Substring] {
