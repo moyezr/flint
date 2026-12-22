@@ -53,18 +53,18 @@ final class OverlayWindowTests: XCTestCase {
 
     func testOverlayUsesCompactCenteredPillWithoutHardwareNotch() {
         XCTAssertEqual(OverlayLayout.size(for: .ready).width, 142)
-        XCTAssertEqual(OverlayLayout.size(for: .listening).width, 100)
-        XCTAssertEqual(OverlayLayout.size(for: .listening).height, 42)
+        XCTAssertEqual(OverlayLayout.size(for: .listening).width, 76)
+        XCTAssertEqual(OverlayLayout.size(for: .listening).height, 28)
         XCTAssertEqual(OverlayLayout.size(for: .preparingModel), OverlayLayout.activitySize)
-        XCTAssertEqual(OverlayLayout.size(for: .processingLocally).width, 80)
-        XCTAssertEqual(OverlayLayout.size(for: .inserted).width, 178)
-        XCTAssertEqual(OverlayLayout.size(for: .error("Failed")).height, 42)
+        XCTAssertEqual(OverlayLayout.size(for: .processingLocally).width, 64)
+        XCTAssertEqual(OverlayLayout.size(for: .inserted).width, 168)
+        XCTAssertEqual(OverlayLayout.size(for: .error("Failed")).height, 28)
         XCTAssertEqual(OverlayLayout.size(for: .error("No speech detected.")).width, 168)
         XCTAssertLessThan(OverlayLayout.spinnerWingWidth, OverlayLayout.waveformWingWidth)
     }
 
     func testWindowMotionSlidesIntoTopEdgeWithoutChangingSize() {
-        let visibleFrame = CGRect(x: 400, y: 900, width: 178, height: 42)
+        let visibleFrame = CGRect(x: 400, y: 900, width: 168, height: 32)
         let hiddenFrame = OverlayMotion.hiddenFrame(from: visibleFrame)
 
         XCTAssertEqual(hiddenFrame.origin.x, visibleFrame.origin.x)
@@ -81,15 +81,15 @@ final class OverlayWindowTests: XCTestCase {
         XCTAssertLessThan(peaks[0], peaks[1])
         XCTAssertLessThan(peaks[1], peaks[2])
         XCTAssertLessThan(peaks[2], peaks[3])
-        XCTAssertLessThanOrEqual(peaks[3], OverlayLayout.islandHeight - 16)
+        XCTAssertLessThanOrEqual(peaks[3], OverlayLayout.fallbackHeight - 12)
         for index in indices {
-            XCTAssertEqual(OverlayLayout.barHeight(sample: 0, index: index), 3)
+            XCTAssertEqual(OverlayLayout.barHeight(sample: 0, index: index), 2)
         }
     }
 
     func testNotchContourJoinsTheBezelAndRoundsBothBottomCorners() {
         for width in [OverlayLayout.listeningSize.width, OverlayLayout.listeningSize.width + 179] {
-            let frame = CGRect(x: 0, y: 0, width: width, height: OverlayLayout.islandHeight)
+            let frame = CGRect(x: 0, y: 0, width: width, height: OverlayLayout.fallbackHeight)
             let path = NotchContour().path(in: frame)
             XCTAssertEqual(path.boundingRect, frame)
             XCTAssertTrue(path.contains(CGPoint(x: frame.midX, y: 1)))
@@ -221,8 +221,20 @@ final class OverlayWindowTests: XCTestCase {
             .error("No speech detected.")
         ]
 
+        let screen = CGRect(x: 0, y: 0, width: 1470, height: 956)
         for state in states {
-            XCTAssertEqual(OverlayLayout.size(for: state).height, OverlayLayout.islandHeight)
+            XCTAssertEqual(OverlayLayout.size(for: state).height, OverlayLayout.fallbackHeight)
+            for height: CGFloat in [30, 32, 38] {
+                let geometry = OverlayLayout.screenGeometry(
+                    screenFrame: screen,
+                    auxiliaryTopLeftArea: CGRect(x: 0, y: screen.maxY - height, width: 645.5, height: height),
+                    auxiliaryTopRightArea: CGRect(x: 824.5, y: screen.maxY - height, width: 645.5, height: height)
+                )
+                let frame = OverlayLayout.frame(on: screen, for: state, geometry: geometry)
+                XCTAssertEqual(frame.height, height)
+                XCTAssertEqual(frame.minY, screen.maxY - height)
+                XCTAssertEqual(frame.size, OverlayLayout.size(for: state, geometry: geometry))
+            }
         }
     }
 

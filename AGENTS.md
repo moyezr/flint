@@ -162,7 +162,7 @@ Manually retest ChatGPT/browser rich editors whenever target detection or fallba
 The compact overlay is intentionally integrated with MacBook notch geometry rather than floating as a large bottom panel.
 
 - Anchor to `NSScreen.auxiliaryTopLeftArea` and `auxiliaryTopRightArea` when a hardware notch exists; center a compact fallback on displays without one.
-- Keep height at 42 points and reserve the physical notch as the center. Expand through small left/right wings instead of covering a large part of the screen.
+- Match the height of the hardware notch using the auxiliary top areas and reserve the cutout as the center. Use a 28-point fallback on displays without a notch. Keep the wings translucent and free of gradients or glow. Expand through small left/right wings instead of covering a large part of the screen.
 - Listening: pulsating orange dot on the left, seven small vertical audio bars on the right.
 - Processing/preparing/inserting: pulsating dot on the left and a compact spinner on the right. Do not restore the wide horizontal loader.
 - Success: check/copy icon on the left and `Fix` / `Teach` actions on the right.
