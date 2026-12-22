@@ -1,3 +1,4 @@
+import AVFoundation
 import XCTest
 @testable import Flint
 
@@ -28,6 +29,57 @@ final class TranscriptionEngineTests: XCTestCase {
                 return XCTFail("Expected audioFileEmpty, got \(error)")
             }
         }
+    }
+
+    func testDigitalSilenceIsRejectedBeforeModelLookup() throws {
+        for ext in ["wav", "m4a"] {
+            let url = try makeAudioFile(extension: ext)
+            defer { try? FileManager.default.removeItem(at: url) }
+
+            XCTAssertThrowsError(try TranscriptionEngine.loadSamples(from: url)) { error in
+                guard case TranscriptionEngine.TranscriptionError.digitalSilence = error else {
+                    return XCTFail("Expected digital silence for \(ext), got \(error)")
+                }
+                XCTAssertEqual(TranscriptionEngine.userFacingMessage(for: error), "No speech detected.")
+            }
+        }
+    }
+
+    func testQuietLastSampleIsPreserved() {
+        var samples = [Float](repeating: 0, count: 16_000)
+        samples[15_999] = -0.000001
+        XCTAssertTrue(TranscriptionEngine.hasSignal(samples))
+    }
+
+    func testQuietLatePCM16SamplesSurviveDecoding() throws {
+        let amplitude: Float = 4.0 / 32_768
+        let url = try makeAudioFile(extension: "wav", tail: amplitude)
+        defer { try? FileManager.default.removeItem(at: url) }
+
+        let samples = try TranscriptionEngine.loadSamples(from: url)
+        XCTAssertEqual(samples.suffix(128).first, amplitude)
+    }
+
+    private func makeAudioFile(extension ext: String, tail: Float = 0) throws -> URL {
+        let url = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString)
+            .appendingPathExtension(ext)
+        let rate = ext == "wav" ? 16_000.0 : 44_100.0
+        let format = try XCTUnwrap(AVAudioFormat(standardFormatWithSampleRate: rate, channels: 1))
+        let settings: [String: Any] = ext == "wav" ? [
+            AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: rate, AVNumberOfChannelsKey: 1,
+            AVLinearPCMBitDepthKey: 16, AVLinearPCMIsFloatKey: false
+        ] : [
+            AVFormatIDKey: kAudioFormatMPEG4AAC, AVSampleRateKey: rate, AVNumberOfChannelsKey: 1
+        ]
+        let file = try AVAudioFile(forWriting: url, settings: settings)
+        let buffer = try XCTUnwrap(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(rate)))
+        buffer.frameLength = buffer.frameCapacity
+        let channel = try XCTUnwrap(buffer.floatChannelData?[0])
+        channel.update(repeating: 0, count: Int(buffer.frameLength))
+        channel.advanced(by: Int(buffer.frameLength) - 128).update(repeating: tail, count: 128)
+        try file.write(from: buffer)
+        return url
     }
 
     func testUserFacingMessageMapsMissingAndEmptyAudioToNoUsableAudio() {

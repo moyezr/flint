@@ -47,3 +47,7 @@ Apple M4, macOS 27.0.1, AC power, Low Power Mode off, Accurate, 4.468 seconds of
 The dictionary saved about 6.5 ms on the short input and 7.7 ms on the longer one. Preparation and transcription varied across runs with no clear improvement. Repeating a single sentence provides a consistency check only. Peak memory after tier changes, energy, physical shortcut response and release-to-insertion latency remain unmeasured.
 
 A separate recorder verification at `f67fd4e` matched 10/10 with a warm median of 834.9 ms. It uses the same runtime and is excluded from the three-run comparison.
+
+### 2026-12-21 · Skip digital silence
+
+At `9e659d3` the app decodes the audio once and skips inference if all samples are zero. Three fresh Accurate processes on the same M4 with AC power and Low Power Mode off produced warm medians of 823.6, 817.6 and 817.5 ms. The synthetic sentence matched 30/30. The earlier `bdca656` median was 837.9 ms. These runs were separated in time, so the difference is insufficient evidence of a speech speedup. The benefit is avoiding inference and invented output for digital silence. Quiet rooms with background noise still need microphone testing.
