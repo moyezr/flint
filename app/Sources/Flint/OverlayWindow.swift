@@ -123,7 +123,8 @@ final class OverlayWindow {
     func show(state: OverlayState) {
         let screen = preferredScreen()
         let screenGeometry = screen.map(OverlayLayout.screenGeometry(for:))
-        withAnimation(.snappy(duration: 0.32, extraBounce: 0.08)) {
+        let reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        withAnimation(reduceMotion || !window.isVisible ? nil : .easeInOut(duration: 0.28)) {
             model.notchWidth = screenGeometry?.notchWidth ?? 0
             model.reservesHardwareNotch = screenGeometry?.hasHardwareNotch ?? false
             model.state = state
@@ -170,6 +171,12 @@ final class OverlayWindow {
             for: state,
             geometry: geometry
         )
+        if NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+            window.setFrame(targetFrame, display: true)
+            window.alphaValue = 1
+            window.orderFrontRegardless()
+            return
+        }
         if !window.isVisible {
             window.alphaValue = 0
             window.setFrame(OverlayMotion.hiddenFrame(from: targetFrame), display: true)
@@ -198,6 +205,10 @@ final class OverlayWindow {
             return
         }
 
+        if NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+            window.orderOut(nil)
+            return
+        }
         let hiddenFrame = OverlayMotion.hiddenFrame(from: window.frame)
         NSAnimationContext.runAnimationGroup { context in
             context.duration = OverlayMotion.disappearanceDuration
@@ -256,6 +267,13 @@ enum OverlayLayout {
     static let errorStatusWingWidth: CGFloat = 36
     static let minimumErrorMessageWingWidth: CGFloat = 132
     static let maximumErrorMessageWingWidth: CGFloat = 250
+
+    // Give the seven bars a tapered silhouette even during steady vowels.
+    static func barHeight(sample: Float, index: Int) -> CGFloat {
+        let middle = CGFloat(AudioWaveformSmoother.sampleCount - 1) / 2
+        let distance = abs(CGFloat(index) - middle) / middle
+        return 3 + CGFloat(sample) * (22 - 14 * distance * distance)
+    }
 
     static var listeningSize: CGSize { size(for: .listening) }
     static var activitySize: CGSize { size(for: .processingLocally) }
@@ -503,37 +521,67 @@ struct OverlayAutoHideCoordinator {
     }
 }
 
+// Leave the top edge open so the rim flows into the display bezel.
+// Filling the path closes it across the top without drawing a line over the notch.
+struct NotchContour: Shape {
+    func path(in rect: CGRect) -> Path {
+        let shoulder = min(5, rect.width / 4, rect.height / 4)
+        let left = rect.minX + shoulder
+        let right = rect.maxX - shoulder
+        let radius = min(17, (right - left) / 2, rect.height - shoulder)
+        var path = Path()
+        path.move(to: CGPoint(x: rect.minX, y: rect.minY))
+        path.addQuadCurve(to: CGPoint(x: left, y: rect.minY + shoulder),
+                          control: CGPoint(x: left, y: rect.minY))
+        path.addLine(to: CGPoint(x: left, y: rect.maxY - radius))
+        path.addArc(tangent1End: CGPoint(x: left, y: rect.maxY),
+                    tangent2End: CGPoint(x: rect.midX, y: rect.maxY), radius: radius)
+        path.addLine(to: CGPoint(x: right - radius, y: rect.maxY))
+        path.addArc(tangent1End: CGPoint(x: right, y: rect.maxY),
+                    tangent2End: CGPoint(x: right, y: rect.minY), radius: radius)
+        path.addLine(to: CGPoint(x: right, y: rect.minY + shoulder))
+        path.addQuadCurve(to: CGPoint(x: rect.maxX, y: rect.minY),
+                          control: CGPoint(x: right, y: rect.minY))
+        return path
+    }
+}
+
 struct OverlayView: View {
     @ObservedObject var model: OverlayModel
 
-    private let orange = Color(red: 1.0, green: 0.416, blue: 0.0)
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private let orange = Color(red: 1, green: 0.37, blue: 0.1)
+    private let amber = Color(red: 1, green: 0.72, blue: 0.36)
     private let green = Color(red: 0.28, green: 0.82, blue: 0.48)
     private let red = Color(red: 1.0, green: 0.28, blue: 0.25)
 
+    private var energy: Double {
+        model.state == .listening && !reduceMotion ? Double(model.audioLevel) : 0
+    }
+
     var body: some View {
         stateContent
-            .frame(
-                width: islandSize.width,
-                height: islandSize.height
-            )
-            .background(Color.black)
-            .clipShape(
-                UnevenRoundedRectangle(
-                    bottomLeadingRadius: 22,
-                    bottomTrailingRadius: 22
-                )
-            )
+            .frame(width: islandSize.width, height: islandSize.height)
+            .background(.black, in: NotchContour())
             .overlay {
-                UnevenRoundedRectangle(
-                    bottomLeadingRadius: 22,
-                    bottomTrailingRadius: 22
-                )
-                .strokeBorder(accentColor.opacity(model.state.isActive ? 0.42 : 0.18), lineWidth: 1)
+                let color = accentColor
+                let glow = model.state.isActive ? 0.64 + energy * 0.33 : 0.35
+                NotchContour()
+                    .stroke(
+                        LinearGradient(
+                            colors: [color, color.opacity(0.36), color.opacity(0.18), color.opacity(0.36), color],
+                            startPoint: .leading, endPoint: .trailing
+                        ),
+                        lineWidth: 1.25
+                    )
+                    .padding(.bottom, 0.5)
+                    .shadow(color: color, radius: 3)
+                    .opacity(glow)
+                    .allowsHitTesting(false)
             }
-            .shadow(color: accentColor.opacity(model.state.isActive ? 0.25 : 0.1), radius: 18, y: 8)
-            .animation(.snappy(duration: 0.3, extraBounce: 0.08), value: model.state)
-            .animation(.snappy(duration: 0.3, extraBounce: 0.08), value: model.notchWidth)
-            .animation(.snappy(duration: 0.3, extraBounce: 0.08), value: model.reservesHardwareNotch)
+            .clipped()
+            .preferredColorScheme(.dark)
     }
 
     private var islandSize: CGSize {
@@ -554,6 +602,7 @@ struct OverlayView: View {
         return HStack(spacing: 0) {
             leftAccessory
                 .frame(width: wings.left, height: OverlayLayout.islandHeight)
+                .offset(x: 2)
 
             centerNotchContent
                 .frame(width: centerWidth, height: OverlayLayout.islandHeight)
@@ -569,11 +618,9 @@ struct OverlayView: View {
         case .ready:
             EmptyView()
         case .cancelled:
-            statusIcon("xmark", color: .secondary)
-        case .listening:
-            pulsingDot(audioReactive: true)
-        case .preparingModel, .processingLocally, .inserting:
-            pulsingDot(audioReactive: false)
+            statusIcon("xmark", color: .white.opacity(0.7))
+        case .listening, .preparingModel, .processingLocally, .inserting:
+            pulsingDot
         case .inserted, .copiedToClipboard:
             statusIcon(
                 model.state == .inserted ? "checkmark.circle.fill" : "doc.on.clipboard.fill",
@@ -607,23 +654,33 @@ struct OverlayView: View {
                 .padding(.leading, 7)
         case .listening:
             levelMeter
+                .offset(x: -2)
         case .preparingModel, .processingLocally, .inserting:
-            ProgressView()
-                .progressViewStyle(.circular)
-                .controlSize(.small)
-                .tint(orange)
-                .scaleEffect(0.78)
+            TimelineView(.animation(minimumInterval: 1.0 / 30, paused: reduceMotion)) { context in
+                let turns = context.date.timeIntervalSinceReferenceDate / 0.85
+                Circle()
+                    .trim(from: 0.04, to: 0.88)
+                    .stroke(
+                        AngularGradient(colors: [orange.opacity(0.12), orange, amber], center: .center),
+                        style: StrokeStyle(lineWidth: 2, lineCap: .round)
+                    )
+                    .frame(width: 12, height: 12)
+                    .rotationEffect(.degrees(reduceMotion ? 0 : turns.truncatingRemainder(dividingBy: 1) * 360))
+            }
+            .offset(x: -2)
+            .accessibilityHidden(true)
         case .inserted, .copiedToClipboard:
             HStack(spacing: 7) {
                 actionButton("Fix", systemImage: "pencil", action: model.onFix)
                 actionButton("Teach", systemImage: "plus", action: model.onTeach)
             }
-            .padding(.trailing, 9)
+            .padding(.trailing, 13)
         case .error(let message):
             HStack(spacing: 4) {
                 Text(message)
-                    .font(.system(size: 10.5, weight: .medium))
-                    .foregroundStyle(.white.opacity(0.82))
+                    .font(.system(size: 10, weight: .medium))
+                    .foregroundStyle(.white.opacity(0.9))
+                    .minimumScaleFactor(0.89)
                     .lineLimit(1)
                     .truncationMode(.tail)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -638,8 +695,8 @@ struct OverlayView: View {
                 .buttonStyle(.plain)
                 .accessibilityLabel("Dismiss Flint status")
             }
-            .padding(.leading, 7)
-            .padding(.trailing, 7)
+            .padding(.leading, 3)
+            .padding(.trailing, 10)
         }
     }
 
@@ -660,39 +717,39 @@ struct OverlayView: View {
         }
     }
 
-    private func pulsingDot(audioReactive: Bool) -> some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 15.0)) { context in
-            let phase = context.date.timeIntervalSinceReferenceDate * 2.4
-            let pulse = (sin(phase * .pi) + 1) / 2
-            let audioBoost = audioReactive ? Double(model.audioLevel) * 0.12 : 0
-
+    private var pulsingDot: some View {
+        TimelineView(.animation(minimumInterval: 1.0 / 15, paused: reduceMotion)) { context in
+            let time = context.date.timeIntervalSinceReferenceDate
+            let pulse = reduceMotion ? 0.5 : (1 - cos(time * .pi)) / 2
+            let diameter = 16 + pulse * 3 + energy * 5
             ZStack {
                 Circle()
-                    .fill(orange.opacity(0.12 + pulse * 0.12))
-                    .frame(width: 21, height: 21)
-                    .scaleEffect(0.88 + pulse * 0.18 + audioBoost)
+                    .fill(RadialGradient(colors: [orange.opacity(0.55), orange.opacity(0.08)],
+                                         center: .center, startRadius: 0, endRadius: diameter / 2))
+                    .overlay(Circle().strokeBorder(orange.opacity(0.45 - pulse * 0.22), lineWidth: 0.75))
+                    .frame(width: diameter, height: diameter)
                 Circle()
-                    .fill(orange)
-                    .frame(width: 7, height: 7)
-                    .shadow(color: orange.opacity(0.65 + pulse * 0.25), radius: 4 + pulse * 3)
+                    .fill(LinearGradient(colors: [amber, orange], startPoint: .top, endPoint: .bottom))
+                    .frame(width: 8, height: 8)
+                    .shadow(color: orange.opacity(0.8), radius: 5)
             }
-            .frame(width: 22, height: 22)
+            .frame(width: 24, height: 24)
         }
+        .accessibilityLabel(model.state.label)
     }
 
     private var levelMeter: some View {
-        HStack(alignment: .center, spacing: 2.5) {
-            ForEach(Array(model.waveformSamples.enumerated()), id: \.offset) { _, sample in
-                let clampedSample = min(max(sample, 0), 1)
-                Capsule(style: .continuous)
-                    .fill(orange.opacity(0.38 + Double(clampedSample) * 0.62))
-                    .frame(
-                        width: 2,
-                        height: 3 + CGFloat(clampedSample) * 17
-                    )
+        HStack(spacing: 2.5) {
+            ForEach(model.waveformSamples.indices, id: \.self) { index in
+                let sample = model.waveformSamples[index]
+                Capsule()
+                    .frame(width: 2.75, height: OverlayLayout.barHeight(sample: sample, index: index))
             }
         }
-        .frame(width: 34, height: 22)
+        .frame(width: 35, height: 26)
+        .foregroundStyle(LinearGradient(colors: [amber, orange], startPoint: .top, endPoint: .bottom))
+        .shadow(color: orange.opacity(0.22 + energy * 0.38), radius: 4)
+        .accessibilityHidden(true)
     }
 
     private func actionButton(
@@ -704,9 +761,12 @@ struct OverlayView: View {
             Label(title, systemImage: systemImage)
                 .font(.system(size: 10, weight: .semibold))
                 .foregroundStyle(.white)
-                .padding(.horizontal, 9)
+                .lineLimit(1)
+                .fixedSize()
+                .padding(.horizontal, 7)
                 .padding(.vertical, 6)
-                .background(Color.white.opacity(0.12), in: Capsule())
+                .background(.white.opacity(0.1), in: Capsule())
+                .overlay(Capsule().strokeBorder(.white.opacity(0.13), lineWidth: 0.5))
         }
         .buttonStyle(.plain)
     }

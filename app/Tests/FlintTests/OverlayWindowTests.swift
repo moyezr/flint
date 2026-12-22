@@ -74,6 +74,31 @@ final class OverlayWindowTests: XCTestCase {
         XCTAssertGreaterThan(OverlayMotion.disappearanceDuration, 0)
     }
 
+    func testListeningBarsTaperSymmetricallyAndRemainVisibleInSilence() {
+        let indices = 0..<AudioWaveformSmoother.sampleCount
+        let peaks = indices.map { OverlayLayout.barHeight(sample: 1, index: $0) }
+        XCTAssertEqual(peaks, Array(peaks.reversed()))
+        XCTAssertLessThan(peaks[0], peaks[1])
+        XCTAssertLessThan(peaks[1], peaks[2])
+        XCTAssertLessThan(peaks[2], peaks[3])
+        XCTAssertLessThanOrEqual(peaks[3], OverlayLayout.islandHeight - 16)
+        for index in indices {
+            XCTAssertEqual(OverlayLayout.barHeight(sample: 0, index: index), 3)
+        }
+    }
+
+    func testNotchContourJoinsTheBezelAndRoundsBothBottomCorners() {
+        for width in [OverlayLayout.listeningSize.width, OverlayLayout.listeningSize.width + 179] {
+            let frame = CGRect(x: 0, y: 0, width: width, height: OverlayLayout.islandHeight)
+            let path = NotchContour().path(in: frame)
+            XCTAssertEqual(path.boundingRect, frame)
+            XCTAssertTrue(path.contains(CGPoint(x: frame.midX, y: 1)))
+            XCTAssertTrue(path.contains(CGPoint(x: frame.midX, y: frame.maxY - 1)))
+            XCTAssertFalse(path.contains(CGPoint(x: 6, y: frame.maxY - 1)))
+            XCTAssertFalse(path.contains(CGPoint(x: frame.maxX - 6, y: frame.maxY - 1)))
+        }
+    }
+
     func testAudioWaveformBoostsQuietSpeechAndVariesLineHeights() {
         var smoother = AudioWaveformSmoother()
 
