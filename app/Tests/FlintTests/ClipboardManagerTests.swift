@@ -18,6 +18,30 @@ final class ClipboardManagerTests: XCTestCase {
         super.tearDown()
     }
 
+    @MainActor
+    func testNativePasteSubmitsOnceAndRestoresClipboard() async throws {
+        pasteboard.setString("original", forType: .string)
+        var submissions = 0
+        let accepted = manager.pasteWithPreservedClipboard("review", pasteboard: pasteboard, restoreDelay: 0) {
+            submissions += 1
+            XCTAssertEqual(self.pasteboard.string(forType: .string), "review")
+            return true
+        }
+        XCTAssertTrue(accepted)
+        XCTAssertEqual(submissions, 1)
+        try await Task.sleep(for: .milliseconds(50))
+        XCTAssertEqual(pasteboard.string(forType: .string), "original")
+    }
+
+    func testRejectedPasteRestoresClipboardImmediately() {
+        pasteboard.setString("original", forType: .string)
+        let accepted = manager.pasteWithPreservedClipboard("review", pasteboard: pasteboard, restoreDelay: 1) {
+            false
+        }
+        XCTAssertFalse(accepted)
+        XCTAssertEqual(pasteboard.string(forType: .string), "original")
+    }
+
     func testRestoresStringClipboardContents() {
         pasteboard.clearContents()
         pasteboard.setString("original clipboard", forType: .string)
