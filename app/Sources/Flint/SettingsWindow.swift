@@ -1,4 +1,5 @@
 import AppKit
+import AVFoundation
 import SwiftUI
 
 @MainActor
@@ -150,6 +151,11 @@ final class SettingsModel: ObservableObject {
         if learningStore == nil {
             customReplacements = dictionaryEngine.listCustomReplacements().map(Self.legacyMemory)
         }
+    }
+
+    func setMicrophone(_ id: String?) {
+        settingsStore.saveMicrophoneID(id)
+        publishSettingsChange("Microphone saved for your next dictation.")
     }
 
     func setShortcutOption(_ option: ShortcutOption) {
@@ -463,6 +469,44 @@ final class SettingsModel: ObservableObject {
     }
 }
 
+private struct MicrophonePicker: View {
+    @ObservedObject var model: SettingsModel
+    @State private var devices: [AVCaptureDevice] = []
+
+    private var missing: Bool {
+        guard let id = model.settings.microphoneID else { return false }
+        return !devices.contains { $0.uniqueID == id }
+    }
+
+    var body: some View {
+        SettingsPickerRow(
+            title: "Microphone",
+            detail: missing
+                ? "Reconnect your microphone or choose another input."
+                : "Choose an input for Flint only. Your headphones can stay connected.",
+            width: 245,
+            selection: Binding(get: { model.settings.microphoneID }, set: model.setMicrophone)
+        ) {
+            Text("System Default").tag(nil as String?)
+            if missing, let id = model.settings.microphoneID {
+                Text("Unavailable microphone").tag(Optional(id))
+            }
+            ForEach(devices, id: \.uniqueID) { device in
+                Text(device.localizedName).tag(Optional(device.uniqueID))
+            }
+        }
+        .onAppear(perform: refresh)
+        .onReceive(NotificationCenter.default.publisher(for: AVCaptureDevice.wasConnectedNotification)) { _ in refresh() }
+        .onReceive(NotificationCenter.default.publisher(for: AVCaptureDevice.wasDisconnectedNotification)) { _ in refresh() }
+    }
+
+    private func refresh() {
+        devices = AVCaptureDevice.DiscoverySession(
+            deviceTypes: [.microphone, .external], mediaType: .audio, position: .unspecified
+        ).devices
+    }
+}
+
 struct SettingsView: View {
     @ObservedObject var model: SettingsModel
 
@@ -477,6 +521,8 @@ struct SettingsView: View {
                 }
 
                 SettingsSection("Dictation") {
+                    MicrophonePicker(model: model)
+
                     SettingsPickerRow(
                         title: "Shortcut",
                         detail: "Choose the key combination Flint listens for.",

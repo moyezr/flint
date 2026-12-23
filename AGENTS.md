@@ -113,7 +113,7 @@ Current verified baseline: 310 Swift tests pass, two desktop Accessibility probe
 
 1. `ShortcutManager` interprets Right Option, Fn, Control+Space, or Cmd+Shift+Space in push-to-talk or toggle mode. Escape cancels.
 2. `AppCoordinator.startDictation()` checks local license authorization, installed/prepared model state, captures the active app and preferred AX insertion target, shows the overlay, and starts `AudioRecorder`.
-3. `AudioRecorder` records a temporary `.m4a`. It exposes average and peak metering values for the visualizer.
+3. `AudioRecorder` records a temporary `.m4a`. System Default uses AVAudioRecorder. An explicit input uses MicrophoneRecording with a device-bound Audio Queue and the same mono AAC format. Both expose average and peak metering values for the visualizer.
 4. `TranscriptionEngine` reuses one cached model selected through `ModelManager`. WhisperKit is the default. Parakeet TDT v3 is an explicit experimental Apple Silicon option with local-only loading and fresh decoder state per dictation.
 5. `DictionaryEngine` applies the immutable `MemorySnapshot` plus built-in developer vocabulary.
 6. `CleanupEngine` applies the selected mode and explicit formatting preferences.
@@ -126,7 +126,7 @@ Important files:
 
 - `AppCoordinator.swift`: lifecycle, menu, core loop, timeouts, model recovery, recent corrections.
 - `ShortcutSettings.swift`: global event tap and shortcut state machine.
-- `AudioRecorder.swift`: AVAudioRecorder and metering.
+- `AudioRecorder.swift` and `MicrophoneRecording.swift`: recording, per-app input selection and metering. Settings → Dictation → Microphone stores a local device UID. An unavailable explicit selection must not fall back to another microphone.
 - `ModelManager.swift`: Fast (`tiny`), Balanced (`base`), Accurate (`large-v3-v20240930_626MB`), and experimental Parakeet (`parakeet-tdt-0.6b-v3`) downloads under Flint's cache root. Fresh Apple Silicon onboarding selects Accurate without a model picker; Intel onboarding defaults to Balanced and keeps the picker. Existing persisted choices are preserved.
 - `TranscriptionEngine.swift`: WhisperKit and FluidAudio Parakeet inference, the single-model cache and user-facing errors.
 - `ModelPreparationLifecycle.swift`: generation-based preparation/retry state. A preparation failure must be recoverable by the next shortcut press; never require a process restart.
@@ -169,7 +169,7 @@ The compact overlay is intentionally integrated with MacBook notch geometry rath
 - Errors: compact left icon and a bounded, single-line right message. Silent/no-speech errors must not create a large window and auto-hide after 3 seconds; actionable errors remain visible.
 - Opening, resizing, and closing are animated. Auto-hide is generation-guarded so an old timer cannot hide a newer state.
 
-The visualizer updates on the existing 50 ms timer. It reads `AVAudioRecorder` average and peak power once and moves each smoothed speech peak from the center bar outward one bar per tick. Notch Studio retains the previous Classic animation for comparison. It is intentionally not an FFT or true pitch analyzer; do not add a second capture pipeline merely for decoration without measuring the cost.
+The visualizer updates on the existing 50 ms timer. It reads the active recorder’s average and peak power once and moves each smoothed speech peak from the center bar outward one bar per tick. Notch Studio retains the previous Classic animation for comparison. It is intentionally not an FFT or true pitch analyzer; do not add a second capture pipeline merely for decoration without measuring the cost.
 
 ## Explicit Personalization V1
 

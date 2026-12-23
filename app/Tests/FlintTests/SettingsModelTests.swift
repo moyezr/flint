@@ -30,6 +30,21 @@ final class SettingsModelTests: XCTestCase {
         try super.tearDownWithError()
     }
 
+    func testMicrophoneSelectionSurvivesRefreshAndCanFollowSystemAgain() {
+        let store = AppSettingsStore(defaults: defaults)
+        var received: [AppSettings] = []
+        let model = makeModel { received.append($0) }
+        store.saveSelectedModelTier(.parakeet)
+        model.setMicrophone("disconnected-device")
+        model.refresh()
+        XCTAssertEqual(model.settings.microphoneID, "disconnected-device")
+        XCTAssertEqual(received.last?.microphoneID, "disconnected-device")
+        XCTAssertEqual(store.load().selectedModelTier, .parakeet)
+        model.setMicrophone(nil)
+        XCTAssertNil(store.load().microphoneID)
+        XCTAssertNil(received.last?.microphoneID)
+    }
+
     func testPreferenceChangesPersistAndNotify() {
         var receivedSettings: [AppSettings] = []
         let model = makeModel { receivedSettings.append($0) }

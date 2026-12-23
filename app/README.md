@@ -38,6 +38,12 @@ Onboarding shares the landing page's design system: bundled Space Grotesk headin
 
 For a clean first-run test, choose **Privacy → Delete All Local Data** in Flint, quit the app, and reset Flint's macOS permission decisions with `tccutil reset All com.moyezrabbani.Flint`. The next launch starts onboarding from the beginning and macOS asks for permissions again. This removes Flint's settings, models, local databases, learning data, and license state; it does not remove unrelated applications' data.
 
+## Microphone selection
+
+In **Settings → Dictation → Microphone**, choose **System Default** to follow macOS, or select a specific input such as **MacBook Air Microphone**. You can keep listening through headphones. The selection applies to the next dictation and leaves the system input and output unchanged.
+
+Flint remembers a selected device by its local identifier. If it is unavailable, reconnect it or select another input. Flint will not silently switch microphones. Resetting settings or deleting all local data clears the selection.
+
 ## Notch Studio
 
 Run `Scripts/preview-notch.sh` from `app/` on an Apple Silicon Mac to open a standalone preview. It compiles the real SwiftUI overlay and a small control window. You can reopen `.build/Notch Studio.app` directly. After editing the overlay source, close only the studio and rerun the script.

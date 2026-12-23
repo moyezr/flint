@@ -1105,15 +1105,16 @@ final class AppCoordinator: NSObject, NSMenuDelegate {
             didCancelCurrentRecording = false
             recordingStartedAt = Date()
             recordingStartActiveApp = activeAppDetector.detect()
+            let settings = appSettingsStore.load()
             recordingCleanupMode = resolvedCleanupMode(
                 for: recordingStartActiveApp,
-                settings: appSettingsStore.load()
+                settings: settings
             )
             focusedStartInsertionTarget = textInsertionEngine.captureFocusedTarget()
             isRecording = true
             overlay.resetAudioLevel()
             overlay.show(state: .listening)
-            try await recorder.start()
+            try await recorder.start(microphoneID: settings.microphoneID)
             guard isRecording else {
                 let audioURL = try? recorder.stop()
                 if let audioURL {
@@ -1136,6 +1137,8 @@ final class AppCoordinator: NSObject, NSMenuDelegate {
                recorderError == .microphonePermissionDenied {
                 overlay.show(state: .error(PermissionStatus(kind: .microphone, readiness: .denied).failureMessage))
                 updatePermissionMenuItem()
+            } else if let failure = error as? AudioRecorder.RecorderError, failure == .microphoneUnavailable {
+                overlay.show(state: .error(failure.localizedDescription))
             } else {
                 overlay.show(state: .error("Microphone recording failed."))
             }
@@ -1164,7 +1167,8 @@ final class AppCoordinator: NSObject, NSMenuDelegate {
             audioURL = try recorder.stop()
             dictationFeedback.perform(.stopped, settings: appSettingsStore.load())
         } catch {
-            overlay.show(state: .error("Microphone recording failed."))
+            let message = (error as? AudioRecorder.RecorderError)?.errorDescription ?? "Microphone recording failed."
+            overlay.show(state: .error(message))
             dictationFeedback.perform(.failed, settings: appSettingsStore.load())
             return
         }
