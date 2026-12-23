@@ -63,6 +63,21 @@ export function DemoSection() {
             <DemoVideo />
           </Suspense>
         </div>
+        <details className="group mt-7 border-y border-line">
+          <summary className="flex cursor-pointer list-none items-center justify-between gap-5 py-5 text-[17px] font-medium text-ink [&::-webkit-details-marker]:hidden">
+            Can I use my MacBook microphone while wearing headphones?
+            <span aria-hidden="true" className="font-mono text-xl text-signal group-open:rotate-45">+</span>
+          </summary>
+          <p className="max-w-[720px] pb-6 text-[15px] leading-[1.65] text-muted">
+            Yes. Keep your headphones selected for output. In the current public beta, choose your
+            MacBook microphone in System Settings → Sound → Input. This changes the default input
+            for other apps too.
+          </p>
+          <p className="max-w-[720px] pb-6 text-[15px] leading-[1.65] text-muted">
+            In the preview build, choose <strong className="text-ink">Flint → Settings → Dictation → Microphone</strong> to
+            change the input for Flint alone.
+          </p>
+        </details>
       </div>
     </section>
   );
