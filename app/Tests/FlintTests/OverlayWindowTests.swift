@@ -87,6 +87,26 @@ final class OverlayWindowTests: XCTestCase {
         }
     }
 
+    func testPreviewBarScalingPreservesSilenceAndFitsCompactDisplays() {
+        for scale: CGFloat in [0.4, 1, 1.4] {
+            for index in 0..<AudioWaveformSmoother.sampleCount {
+                XCTAssertEqual(OverlayLayout.barHeight(sample: 0, index: index, scale: scale), 2)
+                let peak = OverlayLayout.barHeight(sample: 1, index: index, scale: scale)
+                XCTAssertLessThan(peak, OverlayLayout.fallbackHeight)
+            }
+        }
+    }
+
+    @MainActor
+    func testPreviewChangesStayLocalToOneOverlay() {
+        let preview = OverlayWindow()
+        let normal = OverlayWindow()
+        preview.style.tint = 0.2
+        preview.style.barWidth = 1
+        XCTAssertEqual(normal.style, OverlayStyle())
+        XCTAssertNotEqual(preview.style, normal.style)
+    }
+
     func testNotchContourJoinsTheBezelAndRoundsBothBottomCorners() {
         for width in [OverlayLayout.listeningSize.width, OverlayLayout.listeningSize.width + 179] {
             let frame = CGRect(x: 0, y: 0, width: width, height: OverlayLayout.fallbackHeight)
