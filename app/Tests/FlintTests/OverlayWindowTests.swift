@@ -101,7 +101,7 @@ final class OverlayWindowTests: XCTestCase {
     func testPreviewChangesStayLocalToOneOverlay() {
         let preview = OverlayWindow()
         let normal = OverlayWindow()
-        preview.style.tint = 0.2
+        preview.style.motion = .classic
         preview.style.barWidth = 1
         XCTAssertEqual(normal.style, OverlayStyle())
         XCTAssertNotEqual(preview.style, normal.style)
@@ -117,6 +117,41 @@ final class OverlayWindowTests: XCTestCase {
             XCTAssertFalse(path.contains(CGPoint(x: 6, y: frame.maxY - 1)))
             XCTAssertFalse(path.contains(CGPoint(x: frame.maxX - 6, y: frame.maxY - 1)))
         }
+    }
+
+    func testListeningStyleUsesSelectedNotchDesign() {
+        let style = OverlayStyle()
+        XCTAssertEqual(style.dotSize, 8)
+        XCTAssertEqual(style.barWidth, 1.5)
+        XCTAssertEqual(style.barScale, 1)
+        XCTAssertEqual(style.barOpacity, 1)
+        XCTAssertEqual(style.motion, .ripple)
+    }
+
+    func testRippleMovesOneMeterSampleOutwardPerTick() {
+        var wave = AudioWaveformSmoother()
+        wave.update(averageLevel: 0.5, peakLevel: 0.9, motion: .ripple)
+        let strike = wave.samples[3]
+        XCTAssertGreaterThan(strike, 0)
+        XCTAssertEqual(wave.samples.filter { $0 > 0 }.count, 1)
+        for offset in 1...3 {
+            wave.update(averageLevel: 0, peakLevel: 0, motion: .ripple)
+            XCTAssertEqual(wave.samples[3 - offset], strike)
+            XCTAssertEqual(wave.samples[3 + offset], strike)
+            XCTAssertEqual(wave.samples, Array(wave.samples.reversed()))
+            XCTAssertLessThan(wave.samples[3], strike)
+        }
+        for _ in 0..<30 { wave.update(averageLevel: 0, peakLevel: 0, motion: .ripple) }
+        XCTAssertTrue(wave.samples.allSatisfy { $0 == 0 })
+    }
+
+    func testRippleResetsBetweenRecordingsAndClampsPeaks() {
+        var wave = AudioWaveformSmoother()
+        wave.update(averageLevel: 2, peakLevel: 2, motion: .ripple)
+        XCTAssertEqual(wave.samples.max(), 1)
+        wave.reset()
+        wave.update(averageLevel: .nan, peakLevel: .infinity, motion: .ripple)
+        XCTAssertTrue(wave.samples.allSatisfy { $0 == 0 })
     }
 
     func testAudioWaveformBoostsQuietSpeechAndVariesLineHeights() {

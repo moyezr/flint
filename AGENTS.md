@@ -162,14 +162,14 @@ Manually retest ChatGPT/browser rich editors whenever target detection or fallba
 The compact overlay is intentionally integrated with MacBook notch geometry rather than floating as a large bottom panel.
 
 - Anchor to `NSScreen.auxiliaryTopLeftArea` and `auxiliaryTopRightArea` when a hardware notch exists; center a compact fallback on displays without one.
-- Match the height of the hardware notch using the auxiliary top areas and reserve the cutout as the center. Use a 28-point fallback on displays without a notch. Keep the wings translucent and free of gradients or glow. Expand through small left/right wings instead of covering a large part of the screen.
-- Listening: pulsating orange dot on the left, seven small vertical audio bars on the right.
+- Match the height of the hardware notch using the auxiliary top areas and reserve the cutout as the center. Use a 28-point fallback on displays without a notch. Use opaque black wings without blur, gradients or glow. Expand through small left/right wings instead of covering a large part of the screen.
+- Listening: pulsating 8-point orange dot on the left, seven 1.5-point white audio bars on the right.
 - Processing/preparing/inserting: pulsating dot on the left and a compact spinner on the right. Do not restore the wide horizontal loader.
 - Success: check/copy icon on the left and `Fix` / `Teach` actions on the right.
 - Errors: compact left icon and a bounded, single-line right message. Silent/no-speech errors must not create a large window and auto-hide after 3 seconds; actionable errors remain visible.
 - Opening, resizing, and closing are animated. Auto-hide is generation-guarded so an old timer cannot hide a newer state.
 
-The visualizer updates on the existing 50 ms timer. It reads `AVAudioRecorder` average and peak power once and derives seven independently smoothed bars from loudness, crest, and transients. It is intentionally not an FFT or true pitch analyzer; do not add a second capture pipeline merely for decoration without measuring the cost.
+The visualizer updates on the existing 50 ms timer. It reads `AVAudioRecorder` average and peak power once and moves each smoothed speech peak from the center bar outward one bar per tick. Notch Studio retains the previous Classic animation for comparison. It is intentionally not an FFT or true pitch analyzer; do not add a second capture pipeline merely for decoration without measuring the cost.
 
 ## Explicit Personalization V1
 

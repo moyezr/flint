@@ -26,8 +26,8 @@ private enum SceneStep: String, CaseIterable {
 @MainActor
 private final class Studio: ObservableObject {
     let overlay = OverlayWindow()
-    @Published var designs = [OverlayStyle(), OverlayStyle(tint: 0.22, dotSize: 5, barWidth: 1.5, barScale: 0.75, barOpacity: 0.70)]
-    @Published var slot = 0 { didSet { apply() } }
+    @Published var designs = [OverlayStyle(motion: .classic), OverlayStyle()]
+    @Published var slot = 1 { didSet { apply() } }
     @Published var step = SceneStep.listening { didSet { show() } }
     @Published var speech = true
     @Published var playing = false
@@ -86,8 +86,8 @@ private final class Studio: ObservableObject {
     }
 
     func copyDesign() {
-        let summary = String(format: "Flint notch %@ · tint %.0f%% · dot %.1f pt · bar width %.1f pt · height %.0f%% · bar opacity %.0f%%",
-                             slot == 0 ? "A" : "B", style.tint * 100, style.dotSize, style.barWidth,
+        let summary = String(format: "Flint notch %@ · black · %@ · dot %.1f pt · bar width %.1f pt · height %.0f%% · bar opacity %.0f%%",
+                             slot == 0 ? "A" : "B", style.motion.rawValue, style.dotSize, style.barWidth,
                              style.barScale * 100, style.barOpacity * 100)
         NSPasteboard.general.clearContents()
         if NSPasteboard.general.setString(summary, forType: .string) { note = "Design copied" }
@@ -116,12 +116,20 @@ private struct Controls: View {
                 .pickerStyle(.segmented)
                 .frame(width: 180)
                 Spacer()
-                Button("Reset") { studio.style = OverlayStyle() }
+                Button("Reset") { studio.style = OverlayStyle(motion: studio.slot == 0 ? .classic : .ripple) }
                 Button("Copy design", systemImage: "doc.on.doc") { studio.copyDesign() }
             }
             Divider()
             Grid(horizontalSpacing: 16, verticalSpacing: 14) {
-                setting("Glass tint", $studio.style.tint, 0...1, 0.01)
+                GridRow {
+                    Text("Waveform")
+                    Picker("Waveform", selection: $studio.style.motion) {
+                        ForEach(WaveformMotion.allCases, id: \.self) { Text($0.rawValue) }
+                    }
+                    .labelsHidden()
+                    .pickerStyle(.segmented)
+                    .gridCellColumns(2)
+                }
                 setting("Recording dot", $studio.style.dotSize, 3...9, 0.5, points: true)
                 setting("Bar width", $studio.style.barWidth, 1...3, 0.5, points: true)
                 setting("Bar height", $studio.style.barScale, 0.4...1.4, 0.05)

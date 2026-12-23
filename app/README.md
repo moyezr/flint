@@ -42,7 +42,7 @@ For a clean first-run test, choose **Privacy → Delete All Local Data** in Flin
 
 Run `Scripts/preview-notch.sh` from `app/` on an Apple Silicon Mac to open a standalone preview. It compiles the real SwiftUI overlay and a small control window. You can reopen `.build/Notch Studio.app` directly. After editing the overlay source, close only the studio and rerun the script.
 
-Focus the studio to see the preview on the built-in notch or the main display. Switch apps to hide it. A starts with the current overlay defaults and B starts with lighter, thinner controls. Each slot keeps its own slider values for the session. Reset restores the selected slot to Flint’s defaults. Play Cycle simulates listening, processing and insertion. Use the state picker to hold a single state, or turn off Speech to see silence.
+Focus the studio to see the preview on the built-in notch or the main display. Switch apps to hide it. Both designs use solid black, an 8-point dot and seven white 1.5-point bars. A uses Classic motion. B opens with Ripple, which carries speech peaks from the center outward. Each slot keeps its own slider values for the session. Reset restores the selected slot’s starting values. Play Cycle simulates listening, processing and insertion. Use the state picker to hold a single state, or turn off Speech to see silence.
 
 Copy Design puts the selected settings on the clipboard for feedback. The studio uses synthetic meter readings and has no microphone, global shortcut, speech model or insertion engine. It never changes Flint’s preferences. Closing the studio discards both designs.
 
