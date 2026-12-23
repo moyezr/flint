@@ -1,33 +1,50 @@
-import Link from "next/link";
-
-import { spaceGrotesk } from "@/lib/fonts";
+import { ArrowDown } from "lucide-react";
 import { BrandMark } from "./brand-mark";
+import { WatchDemo } from "./watch-demo";
+
+function Voiceprint() {
+  // A fixed silhouette keeps the first paint identical on server and client.
+  const peaks = [3,3,5,8,4,9,14,7,4,11,22,42,27,12,7,16,38,63,43,26,19,36,72,108,83,45,63,121,151,99,51,28,45,87,69,31,14,9,22,45,60,33,17,8,5,11,19,12,6,4,4,3,3];
+
+  return (
+    <div className="voiceprint" aria-hidden="true">
+      <svg viewBox="0 0 530 170" fill="none" stroke="currentColor" strokeWidth="4.5" strokeLinecap="round">
+        {peaks.map((height, index) => (
+          <path key={index} d={'M' + (5 + index * 10) + ' ' + (85 - height / 2) + 'v' + height} />
+        ))}
+      </svg>
+    </div>
+  );
+}
 
 export function Hero() {
   return (
-    <section className="relative isolate min-h-screen overflow-hidden" id="top" aria-labelledby="hero-title">
-      {/* <WaveField /> */}
-      <nav className="relative z-10 mx-auto flex h-[76px] w-[min(100%-48px,1180px)] items-center justify-between max-[840px]:w-[min(100%-36px,1180px)] max-[520px]:h-[68px] max-[520px]:w-[min(100%-28px,1180px)]" aria-label="Primary navigation">
-        <Link href="#top" aria-label="Flint home"><BrandMark /></Link>
-        <Link className="inline-flex min-h-10 items-center border border-signal bg-signal px-4 font-mono text-[11px] font-semibold text-paper tabular-nums transition-colors hover:bg-paper hover:text-signal max-[520px]:min-h-9 max-[520px]:px-3 max-[520px]:text-[10px]" href="/#download">DOWNLOAD BETA</Link>
-      </nav>
-      <div className="relative z-10 mx-auto max-w-[960px] pt-16 text-center max-[840px]:pt-24 max-[520px]:pt-[104px]">
-        <p className="mb-[22px] font-mono text-[11px] font-semibold text-signal tabular-nums max-[520px]:text-[10px]">LOCAL DICTATION FOR MAC</p>
-        <h1 className={`${spaceGrotesk.className} mb-[26px] text-[100px] leading-[0.91] font-semibold max-[840px]:text-[66px] max-[520px]:text-[49px] max-[520px]:leading-[0.95]`} id="hero-title">
-          Your thoughts move fast.<br /><span className="text-signal">Your fingers don&apos;t.</span>
-        </h1>
-        <p className="mx-auto mb-[38px] max-w-[510px] text-lg leading-[1.55] text-muted max-[520px]:max-w-[330px] max-[520px]:text-base">
-          Flint places your voice exactly where your cursor already is.
-        </p>
-        <div className="flex items-center justify-center gap-6 max-[520px]:flex-col max-[520px]:gap-4">
-          <Link className="inline-flex min-h-12 items-center bg-signal px-6 font-mono text-[12px] font-semibold text-paper transition-colors hover:bg-ink" href="/#download">
-            DOWNLOAD FREE BETA ↓
-          </Link>
-          <Link className="inline-flex items-center gap-[9px] border-b border-current pb-[5px] font-mono text-[13px] font-medium hover:text-signal" href="#typing-test">
-            See your typing gap <span aria-hidden="true">↓</span>
-          </Link>
+    <header className="summit" id="top">
+      <nav className="site-width masthead" aria-label="Primary">
+        <a href="#top" aria-label="Flint home"><BrandMark /></a>
+        <div className="navigation">
+          <a href="#how">How it works</a>
+          <a href="#typing-test">Speed test</a>
+          <a href="#faq">FAQ</a>
         </div>
+        <a className="nav-download" href="#download">Download <ArrowDown size={15} /></a>
+      </nav>
+      <div className="site-width headline">
+        <h1>Your voice,<br /><em>in writing.</em></h1>
+        <p>Hold a key, speak, and Flint types wherever your cursor is. Private, offline dictation for Mac.</p>
+        <div className="hero-actions">
+          <a href="#download" className="ink-button">
+            <svg width="20" height="21" viewBox="0 0 24 26" fill="currentColor" aria-hidden="true">
+              <path d="M12.3 6C12 3.3 14.6.4 17.6.2c.2 2.8-2.4 6-5.3 5.8ZM21.9 8.6c-4.2 2.8-3.7 8.1.9 10.1-.8 2.3-3.1 6.5-5.6 6.5-1.8 0-2.5-1.1-4.7-1.1-2.1 0-3.2 1.1-4.7 1.1C5 25.2 1 18.8 1 13.4c0-4.2 2.7-7.3 6.4-7.3 2 0 3.5 1.2 4.8 1.2 1.2 0 3.1-1.4 5.3-1.3 1.8.1 3.4.9 4.4 2.6Z" />
+            </svg>
+            Download for Mac
+          </a>
+          <WatchDemo />
+        </div>
+        <small>Free during beta &nbsp;·&nbsp; Apple silicon &nbsp;·&nbsp; macOS 14+</small>
       </div>
-    </section>
+      <Voiceprint />
+      <div className="ridges" aria-hidden="true" />
+    </header>
   );
 }

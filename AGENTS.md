@@ -42,7 +42,6 @@ Known stale material:
 - `app/REQUIREMENTS.md` still describes personalization as future work and a small rectangular overlay. Explicit personalization and the notch/Dynamic Island overlay now exist.
 - Its phase checkboxes are not an accurate status report.
 - `app/BLOCKERS.md` says the licensing client/backend are unimplemented. The native certificate flow and Next.js licensing API now exist; production deployment, payment fulfillment, and end-to-end qualification remain unfinished.
-- The landing pricing copy says personal adaptation is only a roadmap item. Explicit vocabulary and correction learning already exist.
 
 Update stale documents when changing the corresponding behavior. Do not silently implement the deferred passive-learning or pronunciation branches merely because an older plan mentions them.
 
@@ -62,7 +61,7 @@ landing/                     Next.js 16 App Router marketing/licensing app
   app/api/licenses/          Activation, validation, deactivation, transfer API
   app/lib/licenses/          Server-only licensing implementation
   db/migrations/             Append-only PostgreSQL migrations
-  components/                Landing page, dot grid, and typing test
+  components/                Landing page, demo, and typing test
 assets/brand/                Canonical orange- and white-background Flint logo masters
 .github/workflows/           macOS app and Linux landing CI
 ```
@@ -237,14 +236,14 @@ The Next.js app owns both marketing and licensing routes. Licensing secrets must
 Landing-specific behavior:
 
 - Next.js 16, React 19, Tailwind CSS 4, App Router.
-- Canvas/GSAP dot grid uses subtle transparent orange at rest and stronger orange near the pointer. Content sections must remain above it (`relative z-10`) so text stays selectable and accessible to crawlers.
+- The homepage uses a warm paper background, static WebP ridges, and a short SVG waveform animation that respects reduced motion. The YouTube player loads only when the visitor opens the demo.
 - Smooth scrolling is enabled, with reduced-motion fallback.
-- Browser, Apple touch, and installable-web icons use the orange-background `F/` mark from `assets/brand`; the macOS `.icns` is generated from the same master.
+- Web icons use the orange waveform in landing/components/landing/brand-mark.tsx. The macOS .icns retains the F/ mark from assets/brand.
 - Navbar and hero download actions link to `#download`; the typing-test target still uses `scroll-mt-[calc(50svh-204px)]` to approximately center the component.
-- Typing test uses one of eight predefined passages, a 15-second timer, early completion, cancel/retry, and per-letter green/red feedback. Completed runs with at least 15 characters show a concise WPM comparison against a clearly labeled roughly-130-WPM speech pace and a monthly time-value estimate with visible assumptions; formulas are collapsed by default. Results enter with a short upward fade and a lightly staggered pace comparison, disabled under reduced-motion preferences. Faster-than-baseline and insufficient-input runs use honest non-financial states. A calculated monthly time value is also surfaced in the free early-access pricing block for that page session.
+- Typing test uses one of eight predefined passages, a 15-second timer, early completion, cancel/retry, and per-letter green/red feedback. Completed runs with at least 15 characters show a concise WPM comparison against a clearly labeled roughly-130-WPM speech pace and a monthly time-value estimate with visible assumptions; formulas are collapsed by default. Results enter with a short upward fade and a lightly staggered pace comparison, disabled under reduced-motion preferences. Faster-than-baseline and insufficient-input runs use honest non-financial states. A calculated monthly time value is also surfaced in the beta signup section for that page session.
 - `POST /api/beta-signups` requires current beta-terms acceptance and sends a 10-minute email OTP; `POST /api/beta-signups/verify` allows at most five incorrect codes, stores the verified signup, and returns a 15-minute one-time download handoff. `GET /api/beta-download` consumes it and redirects to the current versioned DMG. Run `npm run landing:beta:export` to export verified emails and optional names as CSV.
 
-Native onboarding uses the landing design system directly: Space Grotesk headings, Inter body copy, IBM Plex Mono labels/status text, signal `#ff4f1f`, paper `#f8f7f3`, mist `#e9e8e1`, ink `#121412`, deep `#151914`, muted `#62675e`, and line `#c9cdc2`. The font files and their OFL licenses live under `Sources/Flint/Resources`, register at process scope for `swift run`, and are copied into packaged app resources. The header uses the landing `FLINT/` wordmark, content sits on square editorial panels and controls, and a quiet orange dot field carries the website motif into the fixed light presentation. Keep this visual language when adding setup steps; do not reintroduce the old rounded material-card treatment or a different orange.
+Native onboarding retains the original design system: Space Grotesk headings, Inter body copy, IBM Plex Mono labels/status text, signal `#ff4f1f`, paper `#f8f7f3`, mist `#e9e8e1`, ink `#121412`, deep `#151914`, muted `#62675e`, and line `#c9cdc2`. The font files and their OFL licenses live under `Sources/Flint/Resources`, register at process scope for `swift run`, and are copied into packaged app resources. The header uses the landing `FLINT/` wordmark, content sits on square editorial panels and controls, and a quiet orange dot field carries the website motif into the fixed light presentation. Keep this visual language when adding setup steps; do not reintroduce the old rounded material-card treatment or a different orange.
 - `/privacy`, `/terms`, `/third-party-notices`, `/support`, and `/beta` are the public legal/support/install surfaces. `moyezrabbani.work@gmail.com` is the intentionally simple support contact.
 - Global response security headers are configured in `next.config.ts`. Run `npm run landing:production:verify` after deployment; run `npm run landing:db:backup` only with an explicit private backup directory.
 

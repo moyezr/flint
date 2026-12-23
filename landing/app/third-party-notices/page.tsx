@@ -21,7 +21,6 @@ const websiteComponents = [
   ["Base UI", "MIT"],
   ["Class Variance Authority", "Apache License 2.0"],
   ["clsx", "MIT"],
-  ["GSAP", "GSAP Standard License"],
   ["Lucide", "ISC"],
   ["Next.js", "MIT"],
   ["Postgres.js", "Unlicense"],

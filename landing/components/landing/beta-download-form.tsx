@@ -126,7 +126,7 @@ export function BetaDownloadForm() {
       {verificationID ? (
         <div className="grid gap-4">
           <div className="border border-line bg-paper p-4">
-            <p className="font-mono text-[11px] font-semibold text-signal">CODE SENT TO</p>
+            <p className="font-mono text-[11px] font-semibold text-signal">Code sent to</p>
             <div className="mt-2 flex flex-wrap items-center justify-between gap-3">
               <p className="break-all text-[15px] text-ink">{email.trim()}</p>
               <button
@@ -140,14 +140,14 @@ export function BetaDownloadForm() {
                 }}
                 type="button"
               >
-                CHANGE DETAILS
+                Change details
               </button>
             </div>
           </div>
 
           <div>
             <label className="mb-2 block font-mono text-[11px] font-semibold tabular-nums" htmlFor="beta-verification-code">
-              SIX-DIGIT VERIFICATION CODE
+              Six-digit verification code
             </label>
             <input
               aria-describedby="beta-code-help"
@@ -177,7 +177,7 @@ export function BetaDownloadForm() {
             onClick={requestVerificationCode}
             type="button"
           >
-            SEND A NEW CODE
+            Send a new code
           </button>
         </div>
       ) : (
@@ -185,7 +185,7 @@ export function BetaDownloadForm() {
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
               <label className="mb-2 block font-mono text-[11px] font-semibold tabular-nums" htmlFor="beta-first-name">
-                FIRST NAME
+                First name
               </label>
               <input
                 autoComplete="given-name"
@@ -205,7 +205,7 @@ export function BetaDownloadForm() {
             </div>
             <div>
               <label className="mb-2 block font-mono text-[11px] font-semibold tabular-nums" htmlFor="beta-last-name">
-                LAST NAME <span className="text-muted">(OPTIONAL)</span>
+                Last name <span className="text-muted">(optional)</span>
               </label>
               <input
                 autoComplete="family-name"
@@ -226,7 +226,7 @@ export function BetaDownloadForm() {
 
           <div>
             <label className="mb-2 block font-mono text-[11px] font-semibold tabular-nums" htmlFor="beta-email">
-              YOUR EMAIL
+              Email
             </label>
             <input
               autoComplete="email"
@@ -278,14 +278,14 @@ export function BetaDownloadForm() {
         type="submit"
       >
         {submissionState === "requesting-code"
-          ? "SENDING CODE…"
+          ? "Sending code…"
           : submissionState === "verifying"
-            ? "VERIFYING…"
+            ? "Verifying…"
             : pendingDownloadURL
-              ? "REVIEW FIRST-LAUNCH STEPS →"
+              ? "Review first-launch steps →"
               : verificationID
-                ? "VERIFY & GET THE FREE BETA ↓"
-                : "EMAIL ME A VERIFICATION CODE →"}
+                ? "Verify and get the free beta ↓"
+                : "Email me a verification code →"}
       </button>
 
       <p

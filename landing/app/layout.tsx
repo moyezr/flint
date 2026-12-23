@@ -30,14 +30,14 @@ export const metadata: Metadata = {
     type: "website",
     url: "/",
     title: "Flint - Local Dictation for Mac",
-    description: "Speak naturally. Flint puts the words where your cursor is.",
+    description: "Your voice, in writing. Hold a key to dictate privately on your Mac.",
     siteName: "Flint",
     images: [
       {
         url: "/og_image.webp",
         width: 1450,
         height: 747,
-        alt: "Flint — local dictation for Mac",
+        alt: "Flint — Your voice, in writing. Offline dictation for Mac.",
         type: "image/webp",
       },
     ],
@@ -45,13 +45,13 @@ export const metadata: Metadata = {
   twitter: {
     card: "summary_large_image",
     title: "Flint - Local Dictation for Mac",
-    description: "Speak naturally. Flint puts the words where your cursor is.",
+    description: "Your voice, in writing. Hold a key to dictate privately on your Mac.",
     images: [
       {
         url: "/og_image.webp",
         width: 1450,
         height: 747,
-        alt: "Flint — local dictation for Mac",
+        alt: "Flint — Your voice, in writing. Offline dictation for Mac.",
       },
     ],
   },
@@ -62,24 +62,20 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#f5f3ef",
+  themeColor: "#f7f5ee",
   colorScheme: "light",
 };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <>
-      <html lang="en" className={cn("font-sans", inter.variable)}>
-        <body
-          className={`${spaceGrotesk.variable} ${inter.variable} ${ibmPlexMono.variable} ${inter.className}`}
-          data-base-theme={resolveBaseTheme()}
-        >
-
-          {children}
-        </body>
-      </html>
-
-      <Analytics />
-    </>
+    <html lang="en" className={cn("font-sans", inter.variable)}>
+      <body
+        className={`${spaceGrotesk.variable} ${inter.variable} ${ibmPlexMono.variable} ${inter.className}`}
+        data-base-theme={resolveBaseTheme()}
+      >
+        {children}
+        <Analytics />
+      </body>
+    </html>
   );
 }

@@ -43,10 +43,7 @@ Current release metadata lives in `app/lib/beta/latest-release.ts` and is expose
 
 ### Landing palette
 
-The landing page uses Tailwind CSS v4 and semantic color tokens. Set
-`NEXT_PUBLIC_FLINT_BASE_THEME` to `warm` (the default) or `slate` in `.env`
-before building to compare the two base palettes. Components use the same
-semantic tokens, so changing the setting does not require component edits.
+The homepage uses the paper and ink palette in `app/home.css`. Its orange waveform mark lives in `components/landing/brand-mark.tsx`. The shared Tailwind tokens for supporting pages still accept `NEXT_PUBLIC_FLINT_BASE_THEME` set to `warm` (default) or `slate`.
 
 ## Licensing API
 
