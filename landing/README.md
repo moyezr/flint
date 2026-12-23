@@ -59,3 +59,20 @@ provisioning command are in [LICENSE_API.md](./LICENSE_API.md).
 
 Deployment requirements for `flint.moyezrabbani.dev` are in
 [DEPLOYMENT.md](./DEPLOYMENT.md).
+
+### Homepage transfer measurements
+
+Cold Chromium load of the local production server at 1440 × 900 with reduced motion,
+in KiB rounded per category. To repeat, run `npm run build` and `npm start`
+from `landing/`, use a fresh browser context, and sum Resource Timing
+`transferSize` by file extension after network idle.
+
+| Revision | JS | CSS | WOFF2 | WebP |
+| --- | ---: | ---: | ---: | ---: |
+| 5da6327 | 196 | 10 | 100 | 0 |
+| 7827405 | 158 | 11 | 47 | 117 |
+| Shared responsive landscape | 158 | 11 | 47 | 70 |
+
+At 390 × 844 the responsive images transferred 20 KiB on a fresh load.
+These measurements exclude HTML and other resources. They describe local
+asset transfer, not production latency. Vercel Analytics requires a Vercel deployment.
