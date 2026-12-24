@@ -47,7 +47,7 @@
   background: var(--sun);
   z-index: -2;
 }
-.voiceprint svg { position: absolute; width: 157%; top: 50%; left: 50%; translate: -50% -50%; }
+.voiceprint svg { color: rgb(127 39 9 / 55%); position: absolute; width: 157%; top: 50%; left: 50%; translate: -50% -50%; }
 .flint-logo { display: inline-flex; align-items: center; gap: 8px; font-weight: 680; font-size: 32px; letter-spacing: -.067em; line-height: 1; }
 .flint-logo svg { color: var(--sun); }
 .masthead,.navigation,.nav-download,.hero-actions,.ink-button,.watch { display:flex; align-items: center; }
@@ -80,7 +80,7 @@
   .voiceprint path { transform-origin: center; animation: speak 1.6s ease-in-out 2 alternate both; }
   .voiceprint path:nth-child(3n) { animation-delay: .19s; }
   .voiceprint path:nth-child(3n+1) { animation-delay: .32s; }
-  @keyframes speak { 0%,100% { transform: scaleY(1) } 35% { transform: scaleY(.52) } 72% { transform: scaleY(1.13) } }
+  @keyframes speak { 0%,100% { transform: scaleY(1) } 35% { transform: scaleY(.76) } 72% { transform: scaleY(1.06) } }
 }
 
 .home .font-mono { font-family: inherit; }

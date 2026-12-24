@@ -8,7 +8,7 @@ function Voiceprint() {
 
   return (
     <div className="voiceprint" aria-hidden="true">
-      <svg viewBox="0 0 530 170" fill="none" stroke="currentColor" strokeWidth="4.5" strokeLinecap="round">
+      <svg viewBox="0 0 530 170" fill="none" stroke="currentColor" strokeWidth="3.5" strokeLinecap="round">
         {peaks.map((height, index) => (
           <path key={index} d={'M' + (5 + index * 10) + ' ' + (85 - height / 2) + 'v' + height} />
         ))}
@@ -30,7 +30,7 @@ export function Hero() {
         <a className="nav-download" href="#download">Download <ArrowDown size={15} /></a>
       </nav>
       <div className="site-width headline">
-        <h1>Your voice,<br /><em>in writing.</em></h1>
+        <h1><em>Your voice,<br />in writing.</em></h1>
         <p>Hold a key, speak, and Flint types wherever your cursor is. Private, offline dictation for Mac.</p>
         <div className="hero-actions">
           <a href="#download" className="ink-button">
