@@ -141,12 +141,12 @@ export function TypingTest() {
   return (
     <div id="typing-test" className="mt-[68px] min-h-[408px] border border-typing-line bg-typing-panel p-6 max-[520px]:mt-[46px] max-[520px]:min-h-[390px] max-[520px]:p-4 scroll-mt-[calc(50svh-204px)] ">
       <div className="flex items-center justify-between font-mono text-[11px] font-semibold text-demo-muted tabular-nums">
-        <span>YOUR TYPING PACE</span>
+        <span>Your typing pace</span>
         <span>{timerLabel}</span>
       </div>
       <p className="mt-3 mb-0 flex items-center gap-4 font-mono text-[10px] font-semibold uppercase tracking-[0.04em]">
-        <span className="inline-flex items-center gap-1.5 text-emerald-300"><i className="block size-1.5 rounded-full bg-emerald-400" /> Correct character</span>
-        <span className="inline-flex items-center gap-1.5 text-red-300"><i className="block size-1.5 rounded-full bg-red-400" /> Mistyped character</span>
+        <span className="inline-flex items-center gap-1.5 text-emerald-300"><i className="block size-1.5 rounded-full bg-emerald-400" /> Correct</span>
+        <span className="inline-flex items-center gap-1.5 text-red-300"><i className="block size-1.5 rounded-full bg-red-400" /> Mistyped</span>
       </p>
 
       <div className="relative mx-auto mt-[62px] max-w-[830px] max-[520px]:mt-[42px]" onClick={() => state === "running" && inputRef.current?.focus()}>
@@ -168,8 +168,8 @@ export function TypingTest() {
       </div>
 
       <div className="mt-[34px] flex items-center justify-between font-mono text-[11px] font-semibold text-demo-muted tabular-nums max-[520px]:flex-col max-[520px]:items-start max-[520px]:gap-[18px]">
-        {state === "ready" && <button className="min-h-11 cursor-pointer border border-signal bg-signal px-4 text-paper transition-colors hover:bg-paper hover:text-ink" type="button" onClick={start}>Start 15 second test</button>}
-        {state === "running" && <div className="flex items-center gap-4"><span className="inline-flex items-center gap-2 text-signal"><i className="block size-2 animate-[status-pulse_1.2s_ease-in-out_infinite] bg-signal" /> YOUR TIME IS RUNNING</span><button className="cursor-pointer text-demo-muted underline decoration-demo-muted/60 underline-offset-4 transition-colors hover:text-paper" type="button" onClick={cancel}>Cancel test</button></div>}
+        {state === "ready" && <button className="min-h-11 cursor-pointer border border-signal bg-signal px-4 text-paper transition-colors hover:bg-paper hover:text-ink" type="button" onClick={start}>Start 15-second test</button>}
+        {state === "running" && <div className="flex items-center gap-4"><span className="inline-flex items-center gap-2 text-signal"><i className="block size-2 animate-[status-pulse_1.2s_ease-in-out_infinite] bg-signal" /> Time is running</span><button className="cursor-pointer text-demo-muted underline decoration-demo-muted/60 underline-offset-4 transition-colors hover:text-paper" type="button" onClick={cancel}>Cancel test</button></div>}
         {state === "complete" && <button className="min-h-11 cursor-pointer border border-signal bg-signal px-4 text-paper transition-colors hover:bg-paper hover:text-ink" type="button" onClick={start}>Try another passage</button>}
         <span>{input.length} / {passage.length} CHARACTERS</span>
       </div>
