@@ -3,15 +3,14 @@ import { BrandMark } from "./brand-mark";
 import { WatchDemo } from "./watch-demo";
 
 function Voiceprint() {
-  // A fixed silhouette keeps the first paint identical on server and client.
-  const peaks = [3,3,5,8,4,9,14,7,4,11,22,42,27,12,7,16,38,63,43,26,19,36,72,108,83,45,63,121,151,99,51,28,45,87,69,31,14,9,22,45,60,33,17,8,5,11,19,12,6,4,4,3,3];
-
+  // Each curve repeats one full period so it can drift without a visible seam.
   return (
     <div className="voiceprint" aria-hidden="true">
-      <svg viewBox="0 0 530 170" fill="none" stroke="currentColor" strokeWidth="3.5" strokeLinecap="round">
-        {peaks.map((height, index) => (
-          <path key={index} d={'M' + (5 + index * 10) + ' ' + (85 - height / 2) + 'v' + height} />
-        ))}
+      <svg viewBox="0 0 530 170" fill="none" stroke="currentColor" strokeWidth="2">
+        <path d="M-240 85 q60 -112 120 0 t120 0 t120 0 t120 0 t120 0 t120 0 t120 0" />
+        <path d="M-300 85 q60 -76 120 0 t120 0 t120 0 t120 0 t120 0 t120 0 t120 0" />
+        <path d="M-270 85 q60 92 120 0 t120 0 t120 0 t120 0 t120 0 t120 0 t120 0" />
+        <path d="M-350 85 q60 -48 120 0 t120 0 t120 0 t120 0 t120 0 t120 0 t120 0 t120 0" />
       </svg>
     </div>
   );

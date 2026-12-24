@@ -236,7 +236,7 @@ The Next.js app owns both marketing and licensing routes. Licensing secrets must
 Landing-specific behavior:
 
 - Next.js 16, React 19, Tailwind CSS 4, App Router.
-- The homepage uses a warm paper background, static WebP ridges, and a short SVG waveform animation that respects reduced motion. The YouTube player loads only when the visitor opens the demo.
+- The homepage uses a warm paper background, static WebP ridges, and horizontally drifting SVG waves that remain still with reduced motion. The YouTube player loads only when the visitor opens the demo.
 - Smooth scrolling is enabled, with reduced-motion fallback.
 - Web icons use the orange waveform in landing/components/landing/brand-mark.tsx. The macOS .icns retains the F/ mark from assets/brand.
 - Navbar and hero download actions link to `#download`; the typing-test target still uses `scroll-mt-[calc(50svh-204px)]` to approximately center the component.
