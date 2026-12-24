@@ -6,11 +6,13 @@ function Voiceprint() {
   // Each curve repeats one full period so it can drift without a visible seam.
   return (
     <div className="voiceprint" aria-hidden="true">
-      <svg viewBox="0 0 530 170" fill="none" stroke="currentColor" strokeWidth="2">
+      <svg viewBox="0 0 530 170" fill="none" stroke="currentColor" strokeWidth="3.2">
         <path d="M-240 85 q60 -112 120 0 t120 0 t120 0 t120 0 t120 0 t120 0 t120 0" />
         <path d="M-300 85 q60 -76 120 0 t120 0 t120 0 t120 0 t120 0 t120 0 t120 0" />
         <path d="M-270 85 q60 92 120 0 t120 0 t120 0 t120 0 t120 0 t120 0 t120 0" />
         <path d="M-350 85 q60 -48 120 0 t120 0 t120 0 t120 0 t120 0 t120 0 t120 0 t120 0" />
+        <path d="M-258 85 q60 -98 120 0 t120 0 t120 0 t120 0 t120 0 t120 0 t120 0" />
+        <path d="M-324 85 q60 64 120 0 t120 0 t120 0 t120 0 t120 0 t120 0 t120 0 t120 0" />
       </svg>
     </div>
   );

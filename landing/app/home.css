@@ -58,7 +58,9 @@
 }
 .voiceprint path:nth-child(2) { opacity: .68; }
 .voiceprint path:nth-child(3) { opacity: .48; }
-.voiceprint path:nth-child(4) { opacity: .32; }
+.voiceprint path:nth-child(4) { opacity: .4; }
+.voiceprint path:nth-child(5) { opacity: .55; }
+.voiceprint path:nth-child(6) { opacity: .45; }
 .flint-logo { display: inline-flex; align-items: center; gap: 8px; font-weight: 680; font-size: 32px; letter-spacing: -.067em; line-height: 1; }
 .flint-logo svg { color: var(--sun); }
 .masthead,.navigation,.nav-download,.hero-actions,.ink-button,.watch { display:flex; align-items: center; }
@@ -92,6 +94,8 @@
   .voiceprint path:nth-child(2) { animation-duration: 11s; }
   .voiceprint path:nth-child(3) { animation-duration: 6s; }
   .voiceprint path:nth-child(4) { animation-duration: 14s; }
+  .voiceprint path:nth-child(5) { animation-duration: 9s; }
+  .voiceprint path:nth-child(6) { animation-duration: 12s; }
   @keyframes drift { to { transform: translateX(240px); } }
 }
 
