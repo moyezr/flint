@@ -87,6 +87,26 @@ final class OverlayWindowTests: XCTestCase {
         }
     }
 
+    func testPreviewBarScalingPreservesSilenceAndFitsCompactDisplays() {
+        for scale: CGFloat in [0.4, 1, 1.4] {
+            for index in 0..<AudioWaveformSmoother.sampleCount {
+                XCTAssertEqual(OverlayLayout.barHeight(sample: 0, index: index, scale: scale), 2)
+                let peak = OverlayLayout.barHeight(sample: 1, index: index, scale: scale)
+                XCTAssertLessThan(peak, OverlayLayout.fallbackHeight)
+            }
+        }
+    }
+
+    @MainActor
+    func testPreviewChangesStayLocalToOneOverlay() {
+        let preview = OverlayWindow()
+        let normal = OverlayWindow()
+        preview.style.motion = .classic
+        preview.style.barWidth = 1
+        XCTAssertEqual(normal.style, OverlayStyle())
+        XCTAssertNotEqual(preview.style, normal.style)
+    }
+
     func testNotchContourJoinsTheBezelAndRoundsBothBottomCorners() {
         for width in [OverlayLayout.listeningSize.width, OverlayLayout.listeningSize.width + 179] {
             let frame = CGRect(x: 0, y: 0, width: width, height: OverlayLayout.fallbackHeight)
@@ -97,6 +117,41 @@ final class OverlayWindowTests: XCTestCase {
             XCTAssertFalse(path.contains(CGPoint(x: 6, y: frame.maxY - 1)))
             XCTAssertFalse(path.contains(CGPoint(x: frame.maxX - 6, y: frame.maxY - 1)))
         }
+    }
+
+    func testListeningStyleUsesSelectedNotchDesign() {
+        let style = OverlayStyle()
+        XCTAssertEqual(style.dotSize, 8)
+        XCTAssertEqual(style.barWidth, 1.5)
+        XCTAssertEqual(style.barScale, 1)
+        XCTAssertEqual(style.barOpacity, 1)
+        XCTAssertEqual(style.motion, .ripple)
+    }
+
+    func testRippleMovesOneMeterSampleOutwardPerTick() {
+        var wave = AudioWaveformSmoother()
+        wave.update(averageLevel: 0.5, peakLevel: 0.9, motion: .ripple)
+        let strike = wave.samples[3]
+        XCTAssertGreaterThan(strike, 0)
+        XCTAssertEqual(wave.samples.filter { $0 > 0 }.count, 1)
+        for offset in 1...3 {
+            wave.update(averageLevel: 0, peakLevel: 0, motion: .ripple)
+            XCTAssertEqual(wave.samples[3 - offset], strike)
+            XCTAssertEqual(wave.samples[3 + offset], strike)
+            XCTAssertEqual(wave.samples, Array(wave.samples.reversed()))
+            XCTAssertLessThan(wave.samples[3], strike)
+        }
+        for _ in 0..<30 { wave.update(averageLevel: 0, peakLevel: 0, motion: .ripple) }
+        XCTAssertTrue(wave.samples.allSatisfy { $0 == 0 })
+    }
+
+    func testRippleResetsBetweenRecordingsAndClampsPeaks() {
+        var wave = AudioWaveformSmoother()
+        wave.update(averageLevel: 2, peakLevel: 2, motion: .ripple)
+        XCTAssertEqual(wave.samples.max(), 1)
+        wave.reset()
+        wave.update(averageLevel: .nan, peakLevel: .infinity, motion: .ripple)
+        XCTAssertTrue(wave.samples.allSatisfy { $0 == 0 })
     }
 
     func testAudioWaveformBoostsQuietSpeechAndVariesLineHeights() {

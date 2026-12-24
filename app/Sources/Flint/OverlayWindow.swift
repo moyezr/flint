@@ -88,6 +88,14 @@ enum OverlayState: Equatable {
 @MainActor
 final class OverlayWindow {
     private let model = OverlayModel()
+    var style: OverlayStyle {
+        get { model.style }
+        set {
+            if model.style.motion != newValue.motion { model.resetAudioLevel() }
+            model.style = newValue
+        }
+    }
+
     private var autoHideCoordinator = OverlayAutoHideCoordinator()
     private let window: NSPanel
 
@@ -120,8 +128,8 @@ final class OverlayWindow {
         model.onDismiss = onDismiss
     }
 
-    func show(state: OverlayState) {
-        let screen = preferredScreen()
+    func show(state: OverlayState, on display: NSScreen? = nil, autoHide: Bool = true) {
+        let screen = display ?? preferredScreen()
         let screenGeometry = screen.map(OverlayLayout.screenGeometry(for:))
         let reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
         withAnimation(reduceMotion || !window.isVisible ? nil : .easeInOut(duration: 0.28)) {
@@ -133,7 +141,7 @@ final class OverlayWindow {
         window.ignoresMouseEvents = !state.showsActions
         animateWindow(to: state, on: screen, geometry: screenGeometry)
 
-        if let delay = state.autoHideDelay {
+        if autoHide, let delay = state.autoHideDelay {
             DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
                 guard let self,
                       self.autoHideCoordinator.acceptsAutoHide(generation: visibilityPlan.generation) else {
@@ -270,10 +278,10 @@ enum OverlayLayout {
     static let maximumErrorMessageWingWidth: CGFloat = 250
 
     // Give the seven bars a tapered silhouette even during steady vowels.
-    static func barHeight(sample: Float, index: Int) -> CGFloat {
+    static func barHeight(sample: Float, index: Int, scale: CGFloat = 1) -> CGFloat {
         let middle = CGFloat(AudioWaveformSmoother.sampleCount - 1) / 2
         let distance = abs(CGFloat(index) - middle) / middle
-        return 2 + CGFloat(sample) * (14 - 9 * distance * distance)
+        return 2 + CGFloat(sample) * (14 - 9 * distance * distance) * scale
     }
 
     static var listeningSize: CGSize { size(for: .listening) }
@@ -380,6 +388,11 @@ enum OverlayLayout {
     }
 }
 
+enum WaveformMotion: String, CaseIterable {
+    case classic = "Classic"
+    case ripple = "Ripple"
+}
+
 struct AudioWaveformSmoother: Equatable {
     static let sampleCount = 7
 
@@ -388,7 +401,7 @@ struct AudioWaveformSmoother: Equatable {
     private var phase: Float = 0
     private var previousPeak: Float = 0
 
-    mutating func update(averageLevel: Float, peakLevel: Float) {
+    mutating func update(averageLevel: Float, peakLevel: Float, motion: WaveformMotion = .classic) {
         let average = sensitiveLevel(from: averageLevel)
         let peak = max(sensitiveLevel(from: peakLevel), average)
         let crest = max(peak - average, 0)
@@ -398,6 +411,20 @@ struct AudioWaveformSmoother: Equatable {
         level += (targetLevel - level) * levelResponse
         if level < 0.002 {
             level = 0
+        }
+
+        previousPeak = peak
+        if motion == .ripple {
+            // Each 50 ms meter tick moves the previous syllable one bar out on each side.
+            // Start at the outer bars so we never overwrite a source.
+            let center = Self.sampleCount / 2
+            for distance in (1...center).reversed() {
+                let previous = samples[center - distance + 1]
+                samples[center - distance] = previous
+                samples[center + distance] = previous
+            }
+            samples[center] = min(1, level * 0.8 + average * 0.2 + risingTransient * 0.25)
+            return
         }
 
         phase += 0.42 + crest * 1.8 + risingTransient * 1.2
@@ -421,7 +448,6 @@ struct AudioWaveformSmoother: Equatable {
                 samples[index] = 0
             }
         }
-        previousPeak = peak
     }
 
     mutating func reset() {
@@ -438,8 +464,17 @@ struct AudioWaveformSmoother: Equatable {
     }
 }
 
+struct OverlayStyle: Equatable {
+    var motion: WaveformMotion = .ripple
+    var dotSize: CGFloat = 8
+    var barWidth: CGFloat = 1.5
+    var barScale: CGFloat = 1
+    var barOpacity = 1.0
+}
+
 @MainActor
 final class OverlayModel: ObservableObject {
+    @Published var style = OverlayStyle()
     @Published var state: OverlayState = .ready
     @Published private(set) var waveformSamples = AudioWaveformSmoother().samples
     @Published var geometry: OverlayScreenGeometry?
@@ -454,7 +489,7 @@ final class OverlayModel: ObservableObject {
     }
 
     func updateAudioLevels(average: Float, peak: Float) {
-        waveformSmoother.update(averageLevel: average, peakLevel: peak)
+        waveformSmoother.update(averageLevel: average, peakLevel: peak, motion: style.motion)
         waveformSamples = waveformSmoother.samples
     }
 
@@ -524,38 +559,10 @@ struct NotchContour: Shape {
     }
 }
 
-// Blur the menu bar behind the transparent panel. Only resize the mask when
-// the panel changes shape, never on individual audio samples.
-private final class NotchGlass: NSVisualEffectView {
-    override func setFrameSize(_ newSize: NSSize) {
-        super.setFrameSize(newSize)
-        guard newSize.width > 0, newSize.height > 0, maskImage?.size != newSize else { return }
-        maskImage = NSImage(size: newSize, flipped: true) { rect in
-            guard let context = NSGraphicsContext.current?.cgContext else { return false }
-            context.addPath(NotchContour().path(in: rect).cgPath)
-            context.fillPath()
-            return true
-        }
-    }
-}
-
-private struct NotchMaterial: NSViewRepresentable {
-    func makeNSView(context: Context) -> NSVisualEffectView {
-        let glass = NotchGlass()
-        glass.material = .hudWindow
-        glass.blendingMode = .behindWindow
-        glass.state = .active
-        return glass
-    }
-
-    func updateNSView(_ nsView: NSVisualEffectView, context: Context) {}
-}
-
 struct OverlayView: View {
     @ObservedObject var model: OverlayModel
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
     private let orange = Color.orange
     private let green = Color(red: 0.28, green: 0.82, blue: 0.48)
@@ -565,12 +572,7 @@ struct OverlayView: View {
         let size = OverlayLayout.size(for: model.state, geometry: model.geometry)
         stateContent
             .frame(width: size.width, height: size.height)
-            .background {
-                if !reduceTransparency {
-                    NotchMaterial().allowsHitTesting(false)
-                }
-                NotchContour().fill(.black.opacity(reduceTransparency ? 1 : 0.48))
-            }
+            .background(.black, in: NotchContour())
             .clipped()
             .preferredColorScheme(.dark)
     }
@@ -702,7 +704,7 @@ struct OverlayView: View {
             let pulse = reduceMotion ? 0.5 : (1 - cos(time * .pi)) / 2
             Circle()
                 .fill(orange)
-                .frame(width: 6, height: 6)
+                .frame(width: model.style.dotSize, height: model.style.dotSize)
                 .opacity(0.75 + pulse * 0.25)
         }
         .accessibilityLabel(model.state.label)
@@ -711,12 +713,14 @@ struct OverlayView: View {
     private var levelMeter: some View {
         HStack(spacing: 2) {
             ForEach(model.waveformSamples.indices, id: \.self) { index in
-                let sample = model.waveformSamples[index]
+                let source = reduceMotion ? model.waveformSamples.count / 2 : index
+                let sample = model.waveformSamples[source]
+                let height = OverlayLayout.barHeight(sample: sample, index: index, scale: model.style.barScale)
                 Capsule()
-                    .frame(width: 2, height: OverlayLayout.barHeight(sample: sample, index: index))
+                    .frame(width: model.style.barWidth, height: height)
             }
         }
-        .foregroundStyle(.white.opacity(0.84))
+        .foregroundStyle(.white.opacity(model.style.barOpacity))
         .accessibilityHidden(true)
     }
 

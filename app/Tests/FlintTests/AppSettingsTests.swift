@@ -21,6 +21,20 @@ final class AppSettingsTests: XCTestCase {
         try super.tearDownWithError()
     }
 
+    func testMicrophoneDefaultsToSystemAndClearsOnResetAndPurge() {
+        let store = AppSettingsStore(defaults: defaults)
+        XCTAssertNil(store.load().microphoneID)
+        var settings = store.load()
+        settings.microphoneID = "built-in-input"
+        store.save(settings)
+        XCTAssertEqual(store.load().microphoneID, "built-in-input")
+        store.resetToDefaults()
+        XCTAssertNil(store.load().microphoneID)
+        store.saveMicrophoneID("external-input")
+        store.removePersistedSettings()
+        XCTAssertNil(defaults.object(forKey: "microphoneID"))
+    }
+
     func testDefaultsCoverAllFields() {
         let store = AppSettingsStore(defaults: defaults)
         let settings = store.load()
