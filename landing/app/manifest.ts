@@ -7,8 +7,8 @@ export default function manifest(): MetadataRoute.Manifest {
     description: "Local-first dictation for macOS.",
     start_url: "/",
     display: "browser",
-    background_color: "#f5f3ef",
-    theme_color: "#f5f3ef",
+    background_color: "#f7f5ee",
+    theme_color: "#f7f5ee",
     icons: [
       {
         src: "/icons/flint-192.png",

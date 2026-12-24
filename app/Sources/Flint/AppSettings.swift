@@ -12,6 +12,7 @@ struct AppSettings: Equatable {
     var playStopSound: Bool
     var storeHistory: Bool
     var appAwareModesEnabled: Bool
+    var microphoneID: String?
     var autoInsert: Bool
     var hasCompletedOnboarding: Bool
     var removeFillerWords: Bool
@@ -29,6 +30,7 @@ struct AppSettings: Equatable {
         playStopSound: Bool,
         storeHistory: Bool,
         appAwareModesEnabled: Bool,
+        microphoneID: String? = nil,
         autoInsert: Bool,
         hasCompletedOnboarding: Bool,
         removeFillerWords: Bool = true,
@@ -45,6 +47,7 @@ struct AppSettings: Equatable {
         self.playStopSound = playStopSound
         self.storeHistory = storeHistory
         self.appAwareModesEnabled = appAwareModesEnabled
+        self.microphoneID = microphoneID
         self.autoInsert = autoInsert
         self.hasCompletedOnboarding = hasCompletedOnboarding
         self.removeFillerWords = removeFillerWords
@@ -86,6 +89,7 @@ struct AppSettingsStore {
         static let playStopSound = "playStopSound"
         static let storeHistory = "storeHistory"
         static let appAwareModesEnabled = "appAwareModesEnabled"
+        static let microphoneID = "microphoneID"
         static let autoInsert = "autoInsert"
         static let hasCompletedOnboarding = "hasCompletedOnboarding"
         static let removeFillerWords = "removeFillerWords"
@@ -106,6 +110,7 @@ struct AppSettingsStore {
             playStopSound,
             storeHistory,
             appAwareModesEnabled,
+            microphoneID,
             autoInsert,
             hasCompletedOnboarding,
             removeFillerWords,
@@ -140,6 +145,7 @@ struct AppSettingsStore {
                 forKey: Key.appAwareModesEnabled,
                 defaultValue: AppSettings.default.appAwareModesEnabled
             ),
+            microphoneID: defaults.string(forKey: Key.microphoneID),
             autoInsert: bool(forKey: Key.autoInsert, defaultValue: AppSettings.default.autoInsert),
             hasCompletedOnboarding: bool(
                 forKey: Key.hasCompletedOnboarding,
@@ -168,6 +174,7 @@ struct AppSettingsStore {
         defaults.set(settings.playStopSound, forKey: Key.playStopSound)
         defaults.set(settings.storeHistory, forKey: Key.storeHistory)
         defaults.set(settings.appAwareModesEnabled, forKey: Key.appAwareModesEnabled)
+        saveMicrophoneID(settings.microphoneID)
         defaults.set(settings.autoInsert, forKey: Key.autoInsert)
         defaults.set(settings.hasCompletedOnboarding, forKey: Key.hasCompletedOnboarding)
         defaults.set(settings.removeFillerWords, forKey: Key.removeFillerWords)
@@ -218,6 +225,10 @@ struct AppSettingsStore {
 
     func saveLaunchAtLogin(_ launchAtLogin: Bool) {
         defaults.set(launchAtLogin, forKey: Key.launchAtLogin)
+    }
+
+    func saveMicrophoneID(_ id: String?) {
+        defaults.set(id, forKey: Key.microphoneID)
     }
 
     func saveAutoInsert(_ autoInsert: Bool) {

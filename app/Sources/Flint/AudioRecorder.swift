@@ -11,6 +11,8 @@ struct AudioPowerLevels: Equatable {
 final class AudioRecorder: NSObject, AVAudioRecorderDelegate {
     enum RecorderError: LocalizedError {
         case microphonePermissionDenied
+        case microphoneUnavailable
+        case recordingFailed
         case recorderDidNotStart
         case notRecording
 
@@ -18,6 +20,10 @@ final class AudioRecorder: NSObject, AVAudioRecorderDelegate {
             switch self {
             case .microphonePermissionDenied:
                 return "Microphone permission is required."
+            case .microphoneUnavailable:
+                return "Reconnect mic or change it in Settings."
+            case .recordingFailed:
+                return "Microphone recording failed."
             case .recorderDidNotStart:
                 return "The audio recorder did not start."
             case .notRecording:
@@ -26,10 +32,19 @@ final class AudioRecorder: NSObject, AVAudioRecorderDelegate {
         }
     }
 
+    static let recordingSettings: [String: Any] = [
+        AVFormatIDKey: Int(kAudioFormatMPEG4AAC),
+        AVSampleRateKey: 44_100,
+        AVNumberOfChannelsKey: 1,
+        AVEncoderAudioQualityKey: AVAudioQuality.high.rawValue
+    ]
+
+    private var selectedInput: MicrophoneRecording?
     private var recorder: AVAudioRecorder?
     private var currentURL: URL?
 
     var currentPowerLevels: AudioPowerLevels {
+        if let selectedInput { return selectedInput.levels }
         guard let recorder else { return .zero }
 
         recorder.updateMeters()
@@ -43,7 +58,7 @@ final class AudioRecorder: NSObject, AVAudioRecorderDelegate {
         )
     }
 
-    func start() async throws {
+    func start(microphoneID: String? = nil) async throws {
         guard await requestMicrophoneAccess() else {
             throw RecorderError.microphonePermissionDenied
         }
@@ -52,14 +67,16 @@ final class AudioRecorder: NSObject, AVAudioRecorderDelegate {
             .appendingPathComponent("flint-\(UUID().uuidString)")
             .appendingPathExtension("m4a")
 
-        let settings: [String: Any] = [
-            AVFormatIDKey: Int(kAudioFormatMPEG4AAC),
-            AVSampleRateKey: 44_100,
-            AVNumberOfChannelsKey: 1,
-            AVEncoderAudioQualityKey: AVAudioQuality.high.rawValue
-        ]
+        var started = false
+        defer { if !started { try? FileManager.default.removeItem(at: audioURL) } }
 
-        let recorder = try AVAudioRecorder(url: audioURL, settings: settings)
+        if let microphoneID {
+            selectedInput = try MicrophoneRecording(deviceID: microphoneID, url: audioURL, settings: Self.recordingSettings)
+            started = true
+            return
+        }
+
+        let recorder = try AVAudioRecorder(url: audioURL, settings: Self.recordingSettings)
         recorder.delegate = self
         recorder.isMeteringEnabled = true
         recorder.prepareToRecord()
@@ -70,9 +87,14 @@ final class AudioRecorder: NSObject, AVAudioRecorderDelegate {
 
         self.recorder = recorder
         currentURL = audioURL
+        started = true
     }
 
     func stop() throws -> URL {
+        if let selectedInput {
+            self.selectedInput = nil
+            return try selectedInput.stop()
+        }
         guard let recorder, let currentURL else {
             throw RecorderError.notRecording
         }
